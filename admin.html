@@ -411,7 +411,7 @@ function thesisRows(){
   const k=tQ.toLowerCase();
   return sortedRows().filter(r=>(tFilter==="All"||(tFilter==="Submitted"?!!r.topic:!r.topic))
     &&(tProg==="All"||r.programme===tProg)
-    &&(!k||r.name.toLowerCase().includes(k)||r.idx.includes(k)||(r.topic||"").toLowerCase().includes(k)));
+    &&(!k||r.name.toLowerCase().includes(k)||r.idx.includes(k)||(r.topic||"").toLowerCase().includes(k)||(r.supervisor||"").toLowerCase().includes(k)||(r.coSupervisor||"").toLowerCase().includes(k)));
 }
 function viewThesis(){
   const R=D.rows||[], sub=R.filter(r=>r.topic);
@@ -444,13 +444,13 @@ function viewThesis(){
     <p class="section-f">Ghana time. After the deadline students can still see their topic but can't submit or edit. Move the deadline or remove it to reopen.</p>
 
     <div class="hstack" style="margin-top:var(--s5)">
-      <label class="search">${searchIcon}<input id="q" type="search" placeholder="Search name, index or topic" value="${esc(tQ)}" aria-label="Search thesis topics"></label>
+      <label class="search">${searchIcon}<input id="q" type="search" placeholder="Search name, index, topic or supervisor" value="${esc(tQ)}" aria-label="Search thesis topics"></label>
       <div class="seg" role="radiogroup" aria-label="Submission filter">${["All","Submitted","Not submitted"].map(f=>`<button type="button" data-f="${f}" aria-pressed="${f===tFilter}">${f}</button>`).join("")}</div>
       <div class="seg" role="radiogroup" aria-label="Programme filter">${["All","MPhil","MSc"].map(f=>`<button type="button" data-p="${f}" aria-pressed="${f===tProg}">${f==="All"?"Both":f}</button>`).join("")}</div>
     </div>
     <p class="section-f" style="margin-top:var(--s3)">The PDF includes the students shown below, sorted by name.</p>
-    <div class="tablewrap" style="margin-top:var(--s2)"><table style="min-width:860px">
-      <thead><tr><th scope="col">Date</th><th scope="col">Index No.</th><th scope="col">Full Name</th><th scope="col">Programme</th><th scope="col">Thesis Topic</th></tr></thead>
+    <div class="tablewrap" style="margin-top:var(--s2)"><table style="min-width:1100px">
+      <thead><tr><th scope="col">Date</th><th scope="col">Index No.</th><th scope="col">Full Name</th><th scope="col">Programme</th><th scope="col">Thesis Topic</th><th scope="col">Supervisor</th><th scope="col">Co-Supervisor</th></tr></thead>
       <tbody id="tb"></tbody></table></div>
   </div>`;
   const draw=()=>{
@@ -459,8 +459,9 @@ function viewThesis(){
       <td style="white-space:nowrap">${r.topic?esc(P.fmtDate(r.thesisUpdated||r.thesisSubmitted)):"—"}</td>
       <td class="m">${esc(r.idx)}</td><td class="n">${esc(r.name)}</td>
       <td>${r.programme?`<span class="pill ok">${esc(r.programme)}</span>`:"—"}</td>
-      <td class="topic ${r.topic?"":"none"}">${r.topic?esc(r.topic):"Not submitted"}</td></tr>`).join("")
-      :`<tr><td colspan="5" style="text-align:center;color:var(--label-3);padding:28px">No students match.</td></tr>`;
+      <td class="topic ${r.topic?"":"none"}">${r.topic?esc(r.topic):"Not submitted"}</td>
+      <td>${esc(r.supervisor||"—")}</td><td>${esc(r.coSupervisor||"—")}</td></tr>`).join("")
+      :`<tr><td colspan="7" style="text-align:center;color:var(--label-3);padding:28px">No students match.</td></tr>`;
   };
   $("#q").addEventListener("input",e=>{ tQ=e.target.value.trim(); draw(); });
   const saveDl=async (value, b)=>{
@@ -537,7 +538,7 @@ async function exportExcel(){
     XLSX.utils.book_append_sheet(wb,ws2,"By Course");
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.map(s=>({Date:s.date,Course:s.course,Lecturer:(window.TIMETABLE.find(s.course)||{}).lecturer||"",Topic:s.topic,Present:s.counts.Present,Absent:s.counts.Absent,Excused:s.counts.Excused,"Taken By":s.by||""}))),"Classes");
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R.map(r=>({Name:r.name,"Index No.":r.idx,Details:r.status,"Confirmed On":r.date,"Correct Name":r.newName,"Correct Index No.":r.newIdx,Note:r.note,"School Email":r.schoolEmail,"Personal Email":r.personalEmail,Present:r.present,Absent:r.absent,Excused:r.excused,"Attendance %":pct(r)==null?"":pct(r)+"%","PIN":r.pinSet?"Set":"Not set"}))),"Students");
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R.map(r=>({Date:(r.thesisUpdated||r.thesisSubmitted||"").slice(0,10),"Index No.":r.idx,"Full Name":r.name,Programme:r.programme,"Thesis Topic":r.topic||"Not submitted"}))),"Thesis");
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R.map(r=>({Date:(r.thesisUpdated||r.thesisSubmitted||"").slice(0,10),"Index No.":r.idx,"Full Name":r.name,Programme:r.programme,"Thesis Topic":r.topic||"Not submitted",Supervisor:r.supervisor||"","Co-Supervisor":r.coSupervisor||""}))),"Thesis");
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet((D.feedback||[]).map(f=>({Date:f.date,"Index No.":f.idx,Name:f.name,Category:f.category,Details:f.details,Class:f.session,Contact:f.contact,Status:f.status,"Handled By":f.by||""}))),"Feedback");
     XLSX.writeFile(wb,`GCTU-MSc-IT-Jan2026-register-${P.today()}.xlsx`);
   }catch(e){ P.toast(P.errText(e)); }

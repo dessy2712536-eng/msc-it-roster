@@ -13,7 +13,8 @@
  *  Never write passwords in this file – it is public on GitHub.
  *
  * Sheet tabs (created automatically if missing):
- *  Master List · Log · Sessions · Attendance · Register · Feedback · Thesis · PINs
+ *  Master List · Log · Sessions · Attendance · Register · Feedback · Thesis · PINs · Supervisors
+ *  (Supervisors: one row per student – Index No., Name, Supervisor, Co-Supervisor – filled in by the class reps)
  *
  * Student PINs are stored only as salted SHA-256 hashes – nobody (admins included) can read a PIN.
  * Admins can reset a PIN from the Students tab; the student then creates a new one.
@@ -41,7 +42,7 @@ const STATUSES = ['Present', 'Absent', 'Excused'];
 const T = {
   MASTER: 'Master List', LOG: 'Log', SESSIONS: 'Sessions',
   ATT: 'Attendance', REGISTER: 'Register', FEEDBACK: 'Feedback',
-  THESIS: 'Thesis', PINS: 'PINs'
+  THESIS: 'Thesis', PINS: 'PINs', SUPERVISORS: 'Supervisors'
 };
 const HEAD = {
   'Master List': ['No.', 'Name', 'Index No.', 'Status', 'Verified On', 'Correct Name', 'Correct Index No.', 'Note', 'School Email', 'Personal Email'],
@@ -50,7 +51,8 @@ const HEAD = {
   'Attendance': ['Session ID', 'Index No.', 'Status'],
   'Feedback': ['Timestamp', 'Index No.', 'Name', 'Category', 'Details', 'Session', 'Contact Email', 'Status', 'Handled By'],
   'Thesis': ['Index No.', 'Name', 'Programme', 'Thesis Topic', 'Submitted', 'Updated'],
-  'PINs': ['Index No.', 'PIN Hash', 'Salt', 'Set On']
+  'PINs': ['Index No.', 'PIN Hash', 'Salt', 'Set On'],
+  'Supervisors': ['Index No.', 'Name', 'Supervisor', 'Co-Supervisor']
 };
 const PROGRAMMES = ['MPhil', 'MSc'];
 const PIN_TRIES = 5, PIN_LOCK_SECS = 900;
@@ -260,6 +262,17 @@ function setDeadline_(dl, who) {
   log_(now_(), dl ? 'Thesis deadline set' : 'Thesis deadline removed', '', '', (dl || '—') + ' · by ' + (who || '?'));
   return { ok: true, thesisDeadline: dl, thesisOpen: thesisOpen_(), now: now_() };
 }
+/* Supervisors tab → { idx: {supervisor, coSupervisor} } */
+function readSupervisors_() {
+  const sh = tab_(T.SUPERVISORS);
+  const l = sh.getLastRow();
+  const o = {};
+  if (l >= 2) sh.getRange(2, 1, l - 1, 4).getDisplayValues().forEach(r => {
+    const idx = digits_(r[0]);
+    if (idx && (r[2] || r[3])) o[idx] = { supervisor: String(r[2]).trim(), coSupervisor: String(r[3]).trim() };
+  });
+  return o;
+}
 function readThesis_() {
   const th = tab_(T.THESIS);
   const l = th.getLastRow();
@@ -289,6 +302,7 @@ function lookup_(idx) {
     ok: true, found: true, name: v[1], idx: v[2], status: v[3] || 'Not verified', verifiedOn: v[4],
     schoolEmail: v[8], personalEmail: v[9],
     thesis: readThesis_()[idx] || null,
+    supervisors: readSupervisors_()[idx] || null,
     thesisDeadline: deadline_(), thesisOpen: thesisOpen_(),
     attendance: studentAttendance_(idx)
   };
@@ -427,6 +441,7 @@ function adminData_() {
   });
   const thesis = readThesis_();
   const pins = pinSet_();
+  const sups = readSupervisors_();
   const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, 10).getDisplayValues().filter(r => r[2]).map(r => {
     const c = per[r[2]] || { Present: 0, Absent: 0, Excused: 0 };
     const t = thesis[String(r[2]).trim()] || {};
@@ -436,6 +451,7 @@ function adminData_() {
       newName: r[5], newIdx: r[6], note: r[7], schoolEmail: r[8], personalEmail: r[9],
       present: c.Present, absent: c.Absent, excused: c.Excused,
       pinSet: !!pin, pinSetOn: pin === true ? '' : (pin || ''),
+      supervisor: (sups[digits_(r[2])] || {}).supervisor || '', coSupervisor: (sups[digits_(r[2])] || {}).coSupervisor || '',
       programme: t.programme || '', topic: t.topic || '', thesisSubmitted: t.submitted || '', thesisUpdated: t.updated || ''
     };
   });
