@@ -326,6 +326,14 @@ function viewHome(){
       <div style="padding:0 var(--s4) var(--s4)"><button class="btn btn-filled" id="thesis" type="button">Submit Thesis Topic</button></div>`}
     </div>
 
+    <h2 class="section-h">Supervisors</h2>
+    <div class="group">
+      ${s.supervisors?`
+      <div class="row"><span class="grow">Supervisor</span><span class="val" style="text-align:right">${esc(s.supervisors.supervisor||"Not yet assigned")}</span></div>
+      <div class="row"><span class="grow">Co-Supervisor</span><span class="val" style="text-align:right">${esc(s.supervisors.coSupervisor||"Not yet assigned")}</span></div>`
+      :`<div class="row" style="display:block"><div>Your supervisors haven't been assigned yet.</div><div class="sub">They'll appear here once the class rep adds them.</div></div>`}
+    </div>
+
     <h2 class="section-h">Attendance</h2>
     <div class="group">
       ${st.total ? `
