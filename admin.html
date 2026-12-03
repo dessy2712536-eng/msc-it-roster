@@ -506,9 +506,9 @@ function viewChapters(){
   <div class="fade">
     <div class="titlebar">
       <h1 class="large-title">Textbook Chapters</h1>
-      <div class="hstack"><button class="btn btn-filled btn-sm" id="ccsv" type="button">Download CSV</button></div>
+      <div class="hstack"><button class="btn btn-filled btn-sm" id="cpdf2" type="button">Download PDF</button><button class="btn btn-tinted btn-sm" id="ccsv" type="button">Download CSV</button></div>
     </div>
-    <p class="lede" style="margin-top:var(--s2)">${esc(course)} · each student's chapter to present. The CSV has Index No., Name, Textbook, Chapter No. and Topic, ready to send to the Professor.</p>
+    <p class="lede" style="margin-top:var(--s2)">${esc(course)} · each student's chapter to present. The PDF and CSV list Index No., Name, Textbook, Chapter No. and Topic, ready to send to the Professor.</p>
     <div class="tiles">
       <div class="tile"><div class="k">Assigned</div><div class="v" style="color:var(--present)">${has.length}</div></div>
       ${books.map(b=>`<div class="tile"><div class="k">${esc(b)}</div><div class="v">${has.filter(r=>bookShort(r.chapter.textbook)===b).length}</div></div>`).join("")}
@@ -518,7 +518,7 @@ function viewChapters(){
       <label class="search">${searchIcon}<input id="cq" type="search" placeholder="Search name, index, chapter or topic" value="${esc(cQ)}" aria-label="Search chapters"></label>
       <div class="seg" role="radiogroup" aria-label="Textbook filter">${["All",...books].map(f=>`<button type="button" data-b="${esc(f)}" aria-pressed="${f===cBook}">${esc(f==="All"?"Both books":f)}</button>`).join("")}</div>
     </div>
-    <p class="section-f" style="margin-top:var(--s3)">The CSV includes the students shown below, sorted by name. To change an assignment, edit the Chapters tab in the Google Sheet.</p>
+    <p class="section-f" style="margin-top:var(--s3)">The PDF and CSV include the students shown below, sorted by name. To change an assignment, edit the Chapters tab in the Google Sheet.</p>
     <div class="tablewrap" style="margin-top:var(--s2)"><table style="min-width:900px">
       <thead><tr><th scope="col">Index No.</th><th scope="col">Full Name</th><th scope="col">Textbook</th><th scope="col">Chapter</th><th scope="col">Topic</th></tr></thead>
       <tbody id="cb"></tbody></table></div>
@@ -533,6 +533,14 @@ function viewChapters(){
   };
   $("#cq").addEventListener("input",e=>{ cQ=e.target.value.trim(); draw(); });
   app.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{ cBook=b.dataset.b; viewChapters(); });
+  $("#cpdf2").onclick=async ()=>{
+    if(!window.RegisterPDF||!RegisterPDF.ready()) return P.toast("PDF tools couldn't load. Check your connection and refresh.");
+    const L=chapterRows(); if(!L.length) return P.toast("No students to include.");
+    const b=$("#cpdf2"); P.busy(b,true,"Preparing");
+    try{ await RegisterPDF.chapterList({rows:L, course, title:"Textbook Chapter Assignments"+(cBook!=="All"?" · "+cBook:""), me:who(D.me||EMAIL)}); }
+    catch(e){ P.toast("Couldn't create the PDF."); }
+    finally{ P.busy(b,false); }
+  };
   $("#ccsv").onclick=()=>{
     const L=chapterRows(); if(!L.length) return P.toast("No students to include.");
     const q=v=>{ v=String(v==null?"":v); if(/^[=+\-@]/.test(v)) v="'"+v; return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v; };
