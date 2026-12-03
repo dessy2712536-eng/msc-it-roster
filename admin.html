@@ -111,6 +111,7 @@ const ICON={
   register:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>`,
   students:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.8 14.2c2.3.2 3.9 1.8 4.7 4.8"/></svg>`,
   thesis:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 12 4l9.5 4.5L12 13z"/><path d="M6.5 10.5V15c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.5"/><path d="M21.5 8.5V14"/></svg>`,
+  chapters:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10.3 5 7.8 4.5 4 4.5v13c3.8 0 6.3.5 8 2 1.7-1.5 4.2-2 8-2v-13c-3.8 0-6.3.5-8 2z"/><path d="M12 6.5v13"/></svg>`,
   feedback:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/></svg>`
 };
 const searchIcon=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
@@ -153,11 +154,11 @@ async function reload(){ D=await api({action:"admin"}); renderTabs(); }
 function startApp(){ $("#topActions").hidden=false; $("#who").textContent=`Class Rep · ${who(D.me||EMAIL)}`; $("#lock").onclick=lock; renderTabs(); show(tab); }
 function renderTabs(){
   const open=(D.feedback||[]).filter(f=>f.status!=="Resolved").length;
-  const items=[["register","Register"],["students","Students"],["thesis","Thesis"],["feedback","Feedback"]];
+  const items=[["register","Register"],["students","Students"],["thesis","Thesis"],["chapters","Chapters"],["feedback","Feedback"]];
   $("#tabs").innerHTML=items.map(([k,l])=>`<button type="button" data-tab="${k}" ${k===tab?'aria-current="page"':""}>${ICON[k]}<span>${l}</span>${k==="feedback"&&open?`<span class="badge" aria-label="${open} open">${open}</span>`:""}</button>`).join("");
   $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
 }
-function show(t){ tab=t; renderTabs(); ({register:viewRegister, students:viewStudents, thesis:viewThesis, feedback:viewFeedback})[t](); window.scrollTo({top:0}); }
+function show(t){ tab=t; renderTabs(); ({register:viewRegister, students:viewStudents, thesis:viewThesis, chapters:viewChapters, feedback:viewFeedback})[t](); window.scrollTo({top:0}); }
 
 /* ───────── register list ───────── */
 let rCourse="";
@@ -486,6 +487,63 @@ function viewThesis(){
   draw();
 }
 
+/* ───────── textbook chapters (IT Project and Change Management) ───────── */
+let cQ="", cBook="All";
+const bookShort=t=>(String(t||"").match(/^Textbook\s*\d+/i)||[t||""])[0];
+function chapterRows(){
+  const k=cQ.toLowerCase();
+  return sortedRows().filter(r=>{
+    const c=r.chapter||{};
+    return (cBook==="All"||bookShort(c.textbook)===cBook)
+      &&(!k||r.name.toLowerCase().includes(k)||r.idx.includes(k)||(c.topic||"").toLowerCase().includes(k)||String(c.chapter||"").includes(k));
+  });
+}
+function viewChapters(){
+  const R=D.rows||[], has=R.filter(r=>r.chapter);
+  const books=[...new Set(has.map(r=>bookShort(r.chapter.textbook)))].sort();
+  const course=(has[0]&&has[0].chapter.course)||"IT Project and Change Management";
+  app.innerHTML=`
+  <div class="fade">
+    <div class="titlebar">
+      <h1 class="large-title">Textbook Chapters</h1>
+      <div class="hstack"><button class="btn btn-filled btn-sm" id="ccsv" type="button">Download CSV</button></div>
+    </div>
+    <p class="lede" style="margin-top:var(--s2)">${esc(course)} · each student's chapter to present. The CSV has Index No., Name, Textbook, Chapter No. and Topic, ready to send to the Professor.</p>
+    <div class="tiles">
+      <div class="tile"><div class="k">Assigned</div><div class="v" style="color:var(--present)">${has.length}</div></div>
+      ${books.map(b=>`<div class="tile"><div class="k">${esc(b)}</div><div class="v">${has.filter(r=>bookShort(r.chapter.textbook)===b).length}</div></div>`).join("")}
+      <div class="tile"><div class="k">Not assigned</div><div class="v" style="color:var(--excused)">${R.length-has.length}</div></div>
+    </div>
+    <div class="hstack" style="margin-top:var(--s5)">
+      <label class="search">${searchIcon}<input id="cq" type="search" placeholder="Search name, index, chapter or topic" value="${esc(cQ)}" aria-label="Search chapters"></label>
+      <div class="seg" role="radiogroup" aria-label="Textbook filter">${["All",...books].map(f=>`<button type="button" data-b="${esc(f)}" aria-pressed="${f===cBook}">${esc(f==="All"?"Both books":f)}</button>`).join("")}</div>
+    </div>
+    <p class="section-f" style="margin-top:var(--s3)">The CSV includes the students shown below, sorted by name. To change an assignment, edit the Chapters tab in the Google Sheet.</p>
+    <div class="tablewrap" style="margin-top:var(--s2)"><table style="min-width:900px">
+      <thead><tr><th scope="col">Index No.</th><th scope="col">Full Name</th><th scope="col">Textbook</th><th scope="col">Chapter</th><th scope="col">Topic</th></tr></thead>
+      <tbody id="cb"></tbody></table></div>
+  </div>`;
+  const draw=()=>{
+    const L=chapterRows();
+    $("#cb").innerHTML=L.length?L.map(r=>{ const c=r.chapter; return `<tr>
+      <td class="m">${esc(r.idx)}</td><td class="n">${esc(r.name)}</td>
+      <td>${c?esc(c.textbook):"—"}</td><td class="m">${c?esc(c.chapter):"—"}</td>
+      <td class="topic ${c?"":"none"}">${c?esc(c.topic):"Not assigned"}</td></tr>`; }).join("")
+      :`<tr><td colspan="5" style="text-align:center;color:var(--label-3);padding:28px">No students match.</td></tr>`;
+  };
+  $("#cq").addEventListener("input",e=>{ cQ=e.target.value.trim(); draw(); });
+  app.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>{ cBook=b.dataset.b; viewChapters(); });
+  $("#ccsv").onclick=()=>{
+    const L=chapterRows(); if(!L.length) return P.toast("No students to include.");
+    const q=v=>{ v=String(v==null?"":v); if(/^[=+\-@]/.test(v)) v="'"+v; return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v; };
+    const lines=[["Index No.","Name","Course","Textbook","Chapter No.","Topic"]].concat(L.map(r=>{ const c=r.chapter||{}; return [r.idx,r.name,c.course||course,c.textbook||"",c.chapter||"",c.topic||"Not assigned"]; }));
+    const blob=new Blob(["\ufeff"+lines.map(l=>l.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`IT-Project-and-Change-Management-chapters-${P.today()}.csv`;
+    document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
+  };
+  draw();
+}
+
 /* ───────── feedback ───────── */
 let fFilter="Open";
 function viewFeedback(){
@@ -539,6 +597,7 @@ async function exportExcel(){
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.map(s=>({Date:s.date,Course:s.course,Lecturer:(window.TIMETABLE.find(s.course)||{}).lecturer||"",Topic:s.topic,Present:s.counts.Present,Absent:s.counts.Absent,Excused:s.counts.Excused,"Taken By":s.by||""}))),"Classes");
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R.map(r=>({Name:r.name,"Index No.":r.idx,Details:r.status,"Confirmed On":r.date,"Correct Name":r.newName,"Correct Index No.":r.newIdx,Note:r.note,"School Email":r.schoolEmail,"Personal Email":r.personalEmail,Present:r.present,Absent:r.absent,Excused:r.excused,"Attendance %":pct(r)==null?"":pct(r)+"%","PIN":r.pinSet?"Set":"Not set"}))),"Students");
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R.map(r=>({Date:(r.thesisUpdated||r.thesisSubmitted||"").slice(0,10),"Index No.":r.idx,"Full Name":r.name,Programme:r.programme,"Thesis Topic":r.topic||"Not submitted",Supervisor:r.supervisor||"","Co-Supervisor":r.coSupervisor||""}))),"Thesis");
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R.map(r=>{ const c=r.chapter||{}; return {"Index No.":r.idx,Name:r.name,Textbook:c.textbook||"","Chapter No.":c.chapter||"",Topic:c.topic||"Not assigned"}; })),"Chapters");
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet((D.feedback||[]).map(f=>({Date:f.date,"Index No.":f.idx,Name:f.name,Category:f.category,Details:f.details,Class:f.session,Contact:f.contact,Status:f.status,"Handled By":f.by||""}))),"Feedback");
     XLSX.writeFile(wb,`GCTU-MSc-IT-Jan2026-register-${P.today()}.xlsx`);
   }catch(e){ P.toast(P.errText(e)); }
