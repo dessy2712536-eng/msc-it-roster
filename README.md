@@ -11,7 +11,7 @@ Every issue a student reports is **emailed to both admins** and listed on the Fe
 
 **Supervisors.** The `Supervisors` tab (Index No., Name, Supervisor, Co-Supervisor) is shown to each student on their portal and on the admin Thesis tab. Edit the tab to change an allocation; no redeploy needed.
 
-**Textbook chapters (IT Project and Change Management).** The `Chapters` tab (Index No., Name, Course, Textbook, Chapter No., Topic) gives each student one chapter to present. Students see it on their portal; admins see everyone on the **Chapters** tab and can download a CSV for the Professor. Edit the tab to change an assignment; no redeploy needed.
+**Textbook chapters (IT Project and Change Management).** The `Chapters` tab (Index No., Name, Course, Textbook, Chapter No., Topic) gives each student one chapter to present. Students see it on their portal; admins see everyone on the **Chapters** tab and can download a PDF or CSV for the Professor. Edit the tab to change an assignment; no redeploy needed.
 
 **Thesis topics.** Students choose MPhil or MSc and enter their thesis topic, which is saved on the `Thesis` tab. Admins see all topics on the **Thesis** tab and can download a PDF (Date, Index No., Full Name, Programme, Thesis Topic) filtered by programme or submission status.
 No student data lives in this repository — it is all in a private Google Sheet reached through Apps Script.

@@ -136,5 +136,26 @@
     doc.save(`Thesis-Topics-${new Date().toISOString().slice(0,10)}.pdf`);
   }
 
-  window.RegisterPDF={ready, classRegister, fullRegister, thesisList};
+  /* Textbook chapters: Index No., Name, Textbook, Chapter No., Topic */
+  async function chapterList({rows, title, course, me}){
+    const L=await logo();
+    const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"landscape"});
+    let y=letterhead(doc,L,title||"Textbook Chapter Assignments");
+    const has=rows.filter(r=>r.chapter);
+    const book=t=>String(t||"").replace(/\s*[–—]\s*/g," - ");
+    const books=[...new Set(has.map(r=>book(r.chapter.textbook)))].sort();
+    y=details(doc,y,[["Course",course||"IT Project and Change Management"],["Students listed",rows.length],
+      ...books.map(b=>[b.split(" - ")[0],(n=>`${b.split(" - ").slice(1).join(" - ")} (${n} student${n===1?"":"s"})`)(has.filter(r=>book(r.chapter.textbook)===b).length)])]);
+    doc.autoTable({...tableStyle, startY:y+2,
+      head:[["No.","Index No.","Full Name","Textbook","Chapter","Topic"]],
+      body:rows.map((r,i)=>{ const c=r.chapter; return [i+1, r.idx, r.name, c?book(c.textbook):"—", c?c.chapter:"—", c?c.topic:"Not assigned"]; }),
+      styles:{...tableStyle.styles, fontSize:9, cellPadding:2.2, valign:"top"},
+      columnStyles:{0:{cellWidth:11,halign:"right"},1:{cellWidth:27},2:{cellWidth:58,fontStyle:"bold"},3:{cellWidth:80},4:{cellWidth:18,halign:"center"},5:{cellWidth:"auto"}},
+      didParseCell:c=>{ if(c.section==="body"&&c.column.index===5&&c.cell.raw==="Not assigned"){ c.cell.styles.textColor=GREY; c.cell.styles.fontStyle="italic"; } }
+    });
+    footers(doc, me);
+    doc.save(`IT-Project-and-Change-Management-Chapters-${new Date().toISOString().slice(0,10)}.pdf`);
+  }
+
+  window.RegisterPDF={ready, classRegister, fullRegister, thesisList, chapterList};
 })();
