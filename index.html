@@ -334,6 +334,17 @@ function viewHome(){
       :`<div class="row" style="display:block"><div>Your supervisors haven't been assigned yet.</div><div class="sub">They'll appear here once the class rep adds them.</div></div>`}
     </div>
 
+    <h2 class="section-h">Textbook Chapter</h2>
+    <div class="group">
+      ${s.chapter?`
+      <div class="row" style="display:block">
+        <div class="sub">${esc(s.chapter.course||"IT Project and Change Management")}</div>
+        <div class="thesis-t">Chapter ${esc(s.chapter.chapter)}: ${esc(s.chapter.topic)}</div>
+      </div>
+      <div class="row" style="display:block"><div class="sub">Textbook</div><div>${esc(s.chapter.textbook)}</div></div>`
+      :`<div class="row" style="display:block"><div>Your textbook chapter hasn't been assigned yet.</div><div class="sub">It'll appear here once the class rep adds it.</div></div>`}
+    </div>
+
     <h2 class="section-h">Attendance</h2>
     <div class="group">
       ${st.total ? `
