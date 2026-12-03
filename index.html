@@ -80,8 +80,8 @@ async function sCall(payload){
   if(!r.ok && PIN_ERR.includes(r.error)){ P.closeSheet(true); pinStore.set(IDX,""); PIN=""; viewPin(IDX, r.error==="no_pin"?"create":"enter", P.errText(r.error)); }
   return r;
 }
-function signIn(r, idx, pin){ me=r; IDX=idx; PIN=pin; pinStore.set(idx,pin); store.set(idx); viewHome(); }
-function signOut(){ pinStore.set(IDX,""); store.set(""); me=null; PIN=""; IDX=""; viewLookup(); }
+function signIn(r, idx, pin){ me=r; IDX=idx; PIN=pin; pinStore.set(idx,pin); store.set(idx); P.idle.start(signOut); viewHome(); }
+function signOut(){ P.idle.stop(); pinStore.set(IDX,""); store.set(""); me=null; PIN=""; IDX=""; viewLookup(); }
 const pinOK = p => /^\d{6}$/.test(p) && !/^(\d)\1{5}$/.test(p) && !"0123456789".includes(p) && !"9876543210".includes(p);
 
 /* ───────── lookup ───────── */
@@ -645,6 +645,8 @@ function sheetMissing(idx=""){
 
 /* ───────── start ───────── */
 P.mountLogo();
+/* left idle past the limit before this reload: start signed out */
+if(P.idle.stale()){ try{ sessionStorage.removeItem("gctu-pin"); }catch(e){} store.set(""); P.idle.stop(); }
 const saved=store.get();
 if(saved){ viewLookup(saved); lookup(saved, $("#go")); } else viewLookup();
 </script>

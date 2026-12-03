@@ -146,12 +146,12 @@ function viewLogin(err=""){
     }catch(ex){ $("#errT").textContent=P.errText(ex); $("#err").hidden=false; P.busy(b,false); }
   });
 }
-function lock(){ KEY=""; $("#who").textContent="Class Rep"; D=null; try{ sessionStorage.removeItem("gctu-admin"); }catch(e){} viewLogin(); }
+function lock(){ P.idle.stop(); KEY=""; $("#who").textContent="Class Rep"; D=null; try{ sessionStorage.removeItem("gctu-admin"); }catch(e){} viewLogin(); }
 async function api(payload){ const r=await P.call("POST",{...payload, email:EMAIL, key:KEY}); if(!r.ok){ if(r.error==="wrong_key") lock(); throw new Error(r.error); } return r; }
 async function reload(){ D=await api({action:"admin"}); renderTabs(); }
 
 /* ───────── shell ───────── */
-function startApp(){ $("#topActions").hidden=false; $("#who").textContent=`Class Rep · ${who(D.me||EMAIL)}`; $("#lock").onclick=lock; renderTabs(); show(tab); }
+function startApp(){ P.idle.start(lock); $("#topActions").hidden=false; $("#who").textContent=`Class Rep · ${who(D.me||EMAIL)}`; $("#lock").onclick=lock; renderTabs(); show(tab); }
 function renderTabs(){
   const open=(D.feedback||[]).filter(f=>f.status!=="Resolved").length;
   const items=[["register","Register"],["students","Students"],["thesis","Thesis"],["chapters","Chapters"],["feedback","Feedback"]];
@@ -614,6 +614,8 @@ async function exportExcel(){
 
 /* ───────── start ───────── */
 P.mountLogo();
+/* left idle past the limit before this reload: start signed out */
+if(KEY && P.idle.stale()){ KEY=""; try{ sessionStorage.removeItem("gctu-admin"); }catch(e){} P.idle.stop(); }
 if(KEY){ api({action:"admin"}).then(r=>{ D=r; startApp(); }).catch(()=>viewLogin()); app.innerHTML=`<p class="lede" style="margin-top:var(--s6)">Loading…</p>`; }
 else viewLogin();
 </script>
