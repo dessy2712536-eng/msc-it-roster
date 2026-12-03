@@ -144,7 +144,9 @@
     const has=rows.filter(r=>r.chapter);
     const book=t=>String(t||"").replace(/\s*[–—]\s*/g," - ");
     const books=[...new Set(has.map(r=>book(r.chapter.textbook)))].sort();
-    y=details(doc,y,[["Course",course||"IT Project and Change Management"],["Students listed",rows.length],
+    const cn=course||"IT Project and Change Management";
+    const tc=((window.TIMETABLE||{}).courses||[]).find(c=>c.title.toLowerCase()===cn.toLowerCase());
+    y=details(doc,y,[["Course",tc?`${tc.code} · ${tc.title}`:cn],["Lecturer",tc?tc.lecturer:""],["Students listed",rows.length],["",""],
       ...books.map(b=>[b.split(" - ")[0],(n=>`${b.split(" - ").slice(1).join(" - ")} (${n} student${n===1?"":"s"})`)(has.filter(r=>book(r.chapter.textbook)===b).length)])]);
     doc.autoTable({...tableStyle, startY:y+2,
       head:[["No.","Index No.","Full Name","Textbook","Chapter","Topic"]],
