@@ -159,3 +159,10 @@ textarea.input{resize:vertical;min-height:96px}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--label);color:var(--bg);
   font:var(--t-subhead);padding:12px 18px;border-radius:999px;z-index:80;box-shadow:var(--shadow)}
+
+/* inactivity warning */
+.idle-warn{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:90;
+  width:min(520px,calc(100% - 32px));display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s4);
+  background:var(--surface);color:var(--label);border-radius:var(--r-card);box-shadow:0 8px 32px rgba(0,0,0,.22);font:var(--t-subhead)}
+.idle-warn .grow{flex:1}
+.idle-warn .btn{flex:none;width:auto;white-space:nowrap;padding:0 var(--s4)}

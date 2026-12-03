@@ -103,9 +103,52 @@
     });
   }
 
+
+  /* Inactivity sign-out: after IDLE_MS with no mouse, key, touch or scroll, onExpire runs.
+     A warning with a countdown shows for the last WARN_MS. The last-activity time is kept in
+     sessionStorage so a page reloaded after a long pause starts signed out (see idle.stale). */
+  const IDLE_MS = 2*60*1000, WARN_MS = 20*1000, IDLE_KEY = "gctu-last-active";
+  const idle = (()=>{
+    let last=0, onExpire=null, tick=null, saved=0, warnEl=null;
+    const EVENTS=["pointerdown","pointermove","keydown","wheel","touchstart","scroll"];
+    const save=()=>{ try{ sessionStorage.setItem(IDLE_KEY,String(last)); }catch(e){} saved=last; };
+    function activity(){ if(!onExpire) return; last=Date.now(); if(last-saved>5000) save(); if(warnEl) hideWarn(); }
+    function showWarn(secs){
+      if(!warnEl){
+        warnEl=document.createElement("div"); warnEl.className="idle-warn"; warnEl.setAttribute("role","alertdialog"); warnEl.setAttribute("aria-live","assertive");
+        warnEl.innerHTML=`<span class="grow">Still there? You'll be signed out in <b id="idleSecs"></b> seconds.</span><button type="button" class="btn btn-filled">Stay signed in</button>`;
+        warnEl.querySelector("button").onclick=activity;
+        document.body.appendChild(warnEl);
+      }
+      warnEl.querySelector("#idleSecs").textContent=secs;
+    }
+    function hideWarn(){ if(warnEl){ warnEl.remove(); warnEl=null; } }
+    function check(){
+      const left=IDLE_MS-(Date.now()-last);
+      if(left<=0){ const f=onExpire; stop(); closeSheet(true); f(); toast("Signed out after 2 minutes of inactivity"); }
+      else if(left<=WARN_MS) showWarn(Math.ceil(left/1000));
+      else hideWarn();
+    }
+    function start(fn){
+      stop(); onExpire=fn; last=Date.now(); save();
+      EVENTS.forEach(ev=>window.addEventListener(ev,activity,{passive:true,capture:true}));
+      document.addEventListener("visibilitychange",check);
+      tick=setInterval(check,1000);
+    }
+    function stop(){
+      onExpire=null; clearInterval(tick); tick=null; hideWarn();
+      EVENTS.forEach(ev=>window.removeEventListener(ev,activity,{capture:true}));
+      document.removeEventListener("visibilitychange",check);
+      try{ sessionStorage.removeItem(IDLE_KEY); }catch(e){}
+    }
+    /* true when this tab was left idle past the limit before a reload */
+    function stale(){ try{ const t=+sessionStorage.getItem(IDLE_KEY); return !!t && Date.now()-t>IDLE_MS; }catch(e){ return false; } }
+    return {start, stop, stale};
+  })();
+
   const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const pillClass = s => ({Present:"present",Absent:"absent",Excused:"excused"})[s] || "none";
   const initials = n => String(n).replace(/[^A-Za-z\s-]/g,"").split(/[\s-]+/).filter(Boolean).map(w=>w[0]).slice(0,2).join("").toUpperCase();
 
-  window.Portal = {API, configured, $, esc, call, errText, MSG, fmtDate, fmtDeadline, today, busy, toast, openSheet, closeSheet, mountLogo, EMAIL_RE, pillClass, initials};
+  window.Portal = {API, configured, $, esc, call, errText, MSG, fmtDate, fmtDeadline, today, busy, toast, openSheet, closeSheet, mountLogo, idle, EMAIL_RE, pillClass, initials};
 })();
