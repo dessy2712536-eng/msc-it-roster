@@ -13,9 +13,10 @@
  *  Never write passwords in this file – it is public on GitHub.
  *
  * Sheet tabs (created automatically if missing):
- *  Master List · Log · Sessions · Attendance · Register · Feedback · Thesis · PINs · Supervisors · Chapters
+ *  Master List · Log · Sessions · Attendance · Register · Feedback · Thesis · PINs · Supervisors · Chapters · Levies · Payments
  *  (Supervisors: one row per student – Index No., Name, Supervisor, Co-Supervisor – filled in by the class reps)
  *  (Chapters: one row per student – Index No., Name, Course, Textbook, Chapter No., Topic – textbook chapter to present)
+ *  (Levies: one row per collection, the last row is the current one · Payments: one row per payment; deleted ones stay, marked Deleted)
  *
  * Student PINs are stored only as salted SHA-256 hashes – nobody (admins included) can read a PIN.
  * Admins can reset a PIN from the Students tab; the student then creates a new one.
@@ -43,7 +44,8 @@ const STATUSES = ['Present', 'Absent', 'Excused'];
 const T = {
   MASTER: 'Master List', LOG: 'Log', SESSIONS: 'Sessions',
   ATT: 'Attendance', REGISTER: 'Register', FEEDBACK: 'Feedback',
-  THESIS: 'Thesis', PINS: 'PINs', SUPERVISORS: 'Supervisors', CHAPTERS: 'Chapters'
+  THESIS: 'Thesis', PINS: 'PINs', SUPERVISORS: 'Supervisors', CHAPTERS: 'Chapters',
+  LEVIES: 'Levies', PAYMENTS: 'Payments'
 };
 const HEAD = {
   'Master List': ['No.', 'Name', 'Index No.', 'Status', 'Verified On', 'Correct Name', 'Correct Index No.', 'Note', 'School Email', 'Personal Email'],
@@ -54,8 +56,13 @@ const HEAD = {
   'Thesis': ['Index No.', 'Name', 'Programme', 'Thesis Topic', 'Submitted', 'Updated'],
   'PINs': ['Index No.', 'PIN Hash', 'Salt', 'Set On'],
   'Supervisors': ['Index No.', 'Name', 'Supervisor', 'Co-Supervisor'],
-  'Chapters': ['Index No.', 'Name', 'Course', 'Textbook', 'Chapter No.', 'Topic']
+  'Chapters': ['Index No.', 'Name', 'Course', 'Textbook', 'Chapter No.', 'Topic'],
+  'Levies': ['Levy ID', 'Title', 'Target (GHS)', 'Rounded Share (GHS)', 'Created', 'Updated', 'Updated By'],
+  'Payments': ['Payment ID', 'Levy ID', 'Index No.', 'Name', 'Amount (GHS)', 'Date Paid', 'Method', 'Reference', 'Notes',
+    'Recorded By', 'Recorded On', 'Edited By', 'Edited On', 'Status', 'Deleted By', 'Deleted On']
 };
+const PAY_METHODS = ['MTN MoMo', 'Telecel Cash', 'Cash', 'Bank Transfer'];
+const FIRST_LEVY = { title: 'Lecturer Hampers', target: 6500 }; // used once, when the Levies tab is empty
 const PROGRAMMES = ['MPhil', 'MSc'];
 const PIN_TRIES = 5, PIN_LOCK_SECS = 900;
 const COL = { status: 4, date: 5, newName: 6, newIdx: 7, note: 8, school: 9, personal: 10 };
@@ -90,7 +97,10 @@ function route_(d) {
     deleteSession: who => deleteSession_(d.id, who),
     setFeedback: who => setFeedback_(d.row, d.status, who),
     resetPin: who => resetPin_(d.idx, who),
-    setDeadline: who => setDeadline_(d.deadline, who)
+    setDeadline: who => setDeadline_(d.deadline, who),
+    setLevy: who => setLevy_(d, who),
+    savePayment: who => savePayment_(d, who),
+    deletePayment: who => deletePayment_(d.id, who)
   };
   if (admin[a]) {
     const who = adminEmail_(d.email, d.key);
@@ -103,7 +113,8 @@ function route_(d) {
     confirm: () => confirm_(d),
     feedback: () => feedback_(d),
     thesis: () => thesis_(d),
-    changePin: () => changePin_(d)
+    changePin: () => changePin_(d),
+    contributions: () => ({ ok: true, contrib: classContrib_(digits_(d.idx)) })
   };
   if (student[a]) {
     const gate = pinGate_(d.idx, d.pin);
@@ -303,6 +314,183 @@ function pinSet_() {
   return o;
 }
 
+/* ───────────────────────── contributions (class levies) ───────────────────────── */
+/* Amounts are added up in whole pesewas so repeated part-payments never drift by a pesewa. */
+function pesewas_(v) {
+  const n = Number(String(v == null ? '' : v).replace(/[,\s]/g, ''));
+  return isFinite(n) ? Math.round(n * 100) : 0;
+}
+/* What an admin typed → pesewas; 0 unless it is a plain positive amount with at most 2 decimals */
+function money_(v) {
+  const s = String(v == null ? '' : v).replace(/[,\s]/g, '');
+  return /^\d{1,7}(\.\d{1,2})?$/.test(s) ? pesewas_(s) : 0;
+}
+function ghs_(p) { return 'GHS ' + (p / 100).toFixed(2); }
+function text_(v) { return String(v).replace(/^'/, '').trim(); }
+function realDate_(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return t.getUTCMonth() === +m[2] - 1 && t.getUTCDate() === +m[3];
+}
+
+/* The last row of the Levies tab is the levy being collected now */
+function levy_() {
+  const sh = tab_(T.LEVIES);
+  if (sh.getLastRow() < 2) writeLevy_(2, ['L1', FIRST_LEVY.title, FIRST_LEVY.target, '', now_(), now_(), '']);
+  const row = sh.getLastRow();
+  const v = sh.getRange(row, 1, 1, 7).getDisplayValues()[0];
+  return { row: row, id: String(v[0]).trim(), title: text_(v[1]), target: pesewas_(v[2]), rounded: pesewas_(v[3]), created: v[4] };
+}
+function writeLevy_(row, values) {
+  const sh = tab_(T.LEVIES);
+  sh.getRange(row, 1, 1, 7).setNumberFormats([['@', '@', '0.00', '0.00', '@', '@', '@']]).setValues([values]);
+}
+/* Change the current levy, or (startNew) begin another one. Earlier payments stay on the Payments tab under their own levy. */
+function setLevy_(d, who) {
+  const title = safe_(d.title, 60);
+  if (!title) return { ok: false, error: 'levy_title_required' };
+  const target = money_(d.target);
+  if (!target) return { ok: false, error: 'target_invalid' };
+  const blank = String(d.rounded == null ? '' : d.rounded).trim() === '';
+  const rounded = blank ? 0 : money_(d.rounded);
+  if (!blank && !rounded) return { ok: false, error: 'share_invalid' };
+  const cur = levy_();
+  if (String(d.levyId || '') !== cur.id) return { ok: false, error: 'levy_changed' };
+  const now = now_();
+  const fresh = d.startNew === true;
+  writeLevy_(fresh ? cur.row + 1 : cur.row,
+    [fresh ? 'L' + new Date().getTime() : cur.id, title, target / 100, rounded ? rounded / 100 : '', fresh ? now : cur.created, now, who || '']);
+  const say = (t, g, r) => t + ' · target ' + ghs_(g) + ' · share ' + (r ? ghs_(r) : 'automatic');
+  log_(now, fresh ? 'Levy started' : 'Levy settings changed', '', '',
+    (fresh ? '' : say(cur.title, cur.target, cur.rounded) + ' → ') + say(text_(title), target, rounded) + ' · by ' + (who || '?'));
+  return { ok: true, contrib: contribData_() };
+}
+
+function readPayments_(levyId) {
+  const sh = tab_(T.PAYMENTS);
+  const l = sh.getLastRow();
+  if (l < 2) return [];
+  return sh.getRange(2, 1, l - 1, 16).getDisplayValues().map((r, i) => ({
+    id: String(r[0]).trim(), levy: String(r[1]).trim(), idx: String(r[2]).trim(), name: r[3], p: pesewas_(r[4]), date: r[5],
+    method: r[6], ref: text_(r[7]), notes: text_(r[8]), by: r[9], on: r[10], editedBy: r[11], editedOn: r[12],
+    deleted: r[13] === 'Deleted', deletedBy: r[14], deletedOn: r[15], n: i
+  })).filter(x => x.id && x.levy === levyId)
+    .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.n - a.n); // newest first
+}
+
+/* Every figure both pages show is worked out here, from the live Master List and Payments tabs */
+function contrib_() {
+  const levy = levy_();
+  const ms = tab_(T.MASTER);
+  const last = ms.getLastRow();
+  const roster = last < 2 ? [] : ms.getRange(2, 1, last - 1, 3).getDisplayValues().filter(r => r[2])
+    .map(r => ({ name: r[1], idx: String(r[2]).trim() }));
+  const all = readPayments_(levy.id);
+  const live = all.filter(x => !x.deleted);
+  const auto = roster.length ? Math.ceil(levy.target / roster.length) : 0; // rounded up, so everyone paying reaches the target
+  const share = levy.rounded || auto;
+  const per = {};
+  live.forEach(x => {
+    const o = per[x.idx] = per[x.idx] || { p: 0, n: 0, date: x.date, ref: x.ref }; // first one seen is the latest
+    o.p += x.p; o.n++;
+  });
+  let listed = 0;
+  const rows = roster.map(s => {
+    const o = per[s.idx] || { p: 0, n: 0, date: '', ref: '' };
+    listed += o.p;
+    return {
+      idx: s.idx, name: s.name, expected: share / 100, paid: o.p / 100, balance: Math.max(0, share - o.p) / 100, over: Math.max(0, o.p - share) / 100,
+      status: o.p <= 0 ? 'Unpaid' : o.p >= share ? 'Paid' : 'Partial', payments: o.n, lastDate: o.date, lastRef: o.ref
+    };
+  });
+  const collected = live.reduce((t, x) => t + x.p, 0);
+  return {
+    rows: rows, all: all, live: live,
+    head: {
+      levyId: levy.id, title: levy.title, target: levy.target / 100, rounded: levy.rounded / 100, autoShare: auto / 100, share: share / 100,
+      students: roster.length, collected: collected / 100, balance: (levy.target - collected) / 100, // below zero = surplus
+      pct: levy.target ? Math.floor(collected / levy.target * 1000) / 10 : 0,
+      offList: (collected - listed) / 100, // paid under an index number that is no longer on the Master List
+      updated: now_()
+    }
+  };
+}
+/* Admin view: everything, including notes and deleted entries */
+function contribData_() {
+  const c = contrib_();
+  return Object.assign({}, c.head, {
+    rows: c.rows, methods: PAY_METHODS,
+    payments: c.all.map(x => ({
+      id: x.id, idx: x.idx, name: x.name, amount: x.p / 100, date: x.date, method: x.method, ref: x.ref, notes: x.notes, by: x.by, on: x.on,
+      editedBy: x.editedBy, editedOn: x.editedOn, deleted: x.deleted, deletedBy: x.deletedBy, deletedOn: x.deletedOn
+    }))
+  });
+}
+/* Student view of the class. Read-only, and no index numbers, notes, deleted entries or admin emails:
+   an index number with no PIN yet can be claimed by whoever types it first, so classmates must not see them. */
+function classContrib_(idx) {
+  const c = contrib_();
+  return Object.assign({}, c.head, {
+    rows: c.rows.map(r => ({ name: r.name, me: r.idx === idx, paid: r.paid, balance: r.balance, over: r.over, status: r.status, lastDate: r.lastDate })),
+    payments: c.live.map(x => ({ name: x.name, amount: x.p / 100, date: x.date, method: x.method, ref: x.ref, by: String(x.by).split('@')[0], me: x.idx === idx }))
+  });
+}
+/* Totals and the student's own line, for the card on their home page */
+function myContrib_(idx) {
+  const c = contrib_();
+  return Object.assign({}, c.head, { mine: c.rows.filter(r => r.idx === idx)[0] || null });
+}
+
+function savePayment_(d, who) {
+  const id = String(d.id || '');
+  if (!/^P[A-Za-z0-9-]{8,40}$/.test(id)) return { ok: false, error: 'bad_request' };
+  const levy = levy_();
+  if (String(d.levyId || '') !== levy.id) return { ok: false, error: 'levy_changed' };
+  const old = readPayments_(levy.id).filter(x => x.id === id)[0];
+  // The page picks the ID, so a save that is retried after a dropped connection is not recorded twice
+  if (d.isNew === true && old) return { ok: true, contrib: contribData_() };
+  if (d.isNew !== true && (!old || old.deleted)) return { ok: false, error: 'not_found' };
+
+  const idx = digits_(d.idx);
+  if (!idx) return { ok: false, error: 'student_required' };
+  const ms = tab_(T.MASTER);
+  const r = findRow_(ms, idx);
+  if (r < 0 && !(old && old.idx === idx)) return { ok: false, error: 'student_required' };
+  const name = r > 0 ? ms.getRange(r, 2).getDisplayValue() : old.name;
+  const p = money_(d.amount);
+  if (!p) return { ok: false, error: 'amount_invalid' };
+  const date = String(d.date || '');
+  if (!realDate_(date) || date > now_().slice(0, 10)) return { ok: false, error: 'pay_date_invalid' };
+  if (PAY_METHODS.indexOf(d.method) < 0) return { ok: false, error: 'method_required' };
+  const ref = safe_(d.ref, 60), notes = safe_(d.notes, 200);
+
+  const sh = tab_(T.PAYMENTS);
+  const now = now_();
+  const row = old ? findRowBy_(sh, 1, id) : sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 16)
+    .setNumberFormats([['@', '@', '@', '@', '0.00', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@']])
+    .setValues([[id, levy.id, idx, name, p / 100, date, d.method, ref, notes,
+      old ? old.by : (who || ''), old ? old.on : now, old ? (who || '') : '', old ? now : '', 'Active', '', '']]);
+  const say = x => ghs_(x.p) + ' · ' + x.date + ' · ' + x.method + (x.ref ? ' · ' + x.ref : '');
+  const next = { p: p, date: date, method: d.method, ref: text_(ref) };
+  log_(now, old ? 'Payment edited' : 'Payment recorded', idx, name,
+    (old ? (old.idx !== idx ? old.name + ' ' + old.idx + ' · ' : '') + say(old) + ' → ' : '') + say(next) + ' · by ' + (who || '?'));
+  return { ok: true, contrib: contribData_() };
+}
+
+/* Deleting marks the row, so the Sheet always shows what was removed, by whom and when */
+function deletePayment_(id, who) {
+  id = String(id || '');
+  const old = readPayments_(levy_().id).filter(x => x.id === id && !x.deleted)[0];
+  if (!old) return { ok: false, error: 'not_found' };
+  const sh = tab_(T.PAYMENTS);
+  const now = now_();
+  sh.getRange(findRowBy_(sh, 1, id), 14, 1, 3).setValues([['Deleted', who || '', now]]);
+  log_(now, 'Payment deleted', old.idx, old.name, ghs_(old.p) + ' · ' + old.date + ' · ' + old.method + (old.ref ? ' · ' + old.ref : '') + ' · by ' + (who || '?'));
+  return { ok: true, contrib: contribData_() };
+}
+
 /* ───────────────────────── student side ───────────────────────── */
 function lookup_(idx) {
   idx = digits_(idx);
@@ -317,6 +505,7 @@ function lookup_(idx) {
     thesis: readThesis_()[idx] || null,
     supervisors: readSupervisors_()[idx] || null,
     chapter: readChapters_()[idx] || null,
+    contrib: myContrib_(idx),
     thesisDeadline: deadline_(), thesisOpen: thesisOpen_(),
     attendance: studentAttendance_(idx)
   };
@@ -480,7 +669,7 @@ function adminData_() {
     ok: true, updated: now_(), rows: rows,
     thesisDeadline: deadline_(), thesisOpen: thesisOpen_(),
     sessions: sessions.map(s => Object.assign({}, s, { counts: perSession[s.id] || { Present: 0, Absent: 0, Excused: 0 } })),
-    feedback: feedback, matrix: matrix,
+    feedback: feedback, matrix: matrix, contrib: contribData_(),
     courses: unique_(sessions.map(s => s.course))
   };
 }

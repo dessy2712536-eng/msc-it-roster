@@ -42,7 +42,15 @@
     topic_required:"Enter your thesis topic (at least 10 characters).",
     invalid_status:"That status isn't valid.",
     thesis_closed:"The deadline for thesis topics has passed, so submissions are closed. Contact the class rep if you need to make a change.",
-    invalid_deadline:"Pick a valid date and time for the deadline."
+    invalid_deadline:"Pick a valid date and time for the deadline.",
+    student_required:"Choose the student who paid.",
+    amount_invalid:"Enter the amount paid in GHS, for example 50 or 57.50.",
+    pay_date_invalid:"Pick the date of the payment. It can't be in the future.",
+    method_required:"Choose how the payment was made.",
+    levy_title_required:"Enter a name for this levy.",
+    target_invalid:"Enter the target in GHS, for example 6500.",
+    share_invalid:"Enter the rounded share in GHS, for example 115, or leave it blank.",
+    levy_changed:"Another admin has started a new levy. Refresh the page, then try again."
   };
   const errText = e => MSG[e && e.message] || MSG[e] || (e && e.name==="AbortError" ? MSG.network : (e instanceof TypeError ? MSG.network : MSG.network));
 
