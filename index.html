@@ -42,6 +42,11 @@
   .tt.now{background:var(--accent-soft)}
   @media (max-width:420px){.tt{flex-wrap:wrap}.tt .time{min-width:0;flex-basis:100%}}
   .thesis-t{font:var(--t-headline);margin-top:8px;overflow-wrap:anywhere;line-height:1.35}
+  .crow2 .n{overflow-wrap:anywhere}
+  .search{display:flex;background:var(--fill);border-radius:10px;padding:0 12px;min-height:40px}
+  .search input{border:0;background:none;font:var(--t-body);color:var(--label);flex:1;min-width:0;outline:none}
+  .search:focus-within{outline:2px solid var(--accent)}
+  .log summary{cursor:pointer;font:var(--t-headline);padding:var(--s2) var(--s1);margin:var(--s5) 0 var(--s2)}
   .empty{padding:var(--s6) var(--s4);text-align:center;color:var(--label-3);font:var(--t-subhead)}
   @media (max-width:380px){.ringcard{grid-template-columns:1fr;justify-items:center}.legend{width:100%}}
 </style>
@@ -63,6 +68,7 @@
 <script src="config.js"></script>
 <script src="assets/common.js"></script>
 <script src="assets/timetable.js"></script>
+<script src="assets/contributions.js"></script>
 <script>
 const P = window.Portal, {$, esc} = P;
 const app = $("#app");
@@ -345,6 +351,8 @@ function viewHome(){
       :`<div class="row" style="display:block"><div>Your textbook chapter hasn't been assigned yet.</div><div class="sub">It'll appear here once the class rep adds it.</div></div>`}
     </div>
 
+    ${s.contrib?contribCard(s.contrib):""}
+
     <h2 class="section-h">Attendance</h2>
     <div class="group">
       ${st.total ? `
@@ -408,9 +416,60 @@ function viewHome(){
   $("#signout").onclick=signOut;
   $("#chpin").onclick=sheetChangePin;
   if($("#thesis")) $("#thesis").onclick=sheetThesis;
+  if($("#contrib")) $("#contrib").onclick=openContrib;
   $("#confirm").onclick=sheetConfirm;
   $("#report").onclick=()=>sheetReport();
   app.querySelectorAll("[data-sid]").forEach(b=>b.onclick=()=>sheetReport("attendance", b.dataset.sid));
+}
+
+/* ───────── contributions (read-only) ───────── */
+const C=window.Contributions, ghs=C.ghs;
+function contribCard(c){
+  const m=c.mine;
+  return `
+    <h2 class="section-h">Contributions · ${esc(c.title)}</h2>
+    <div class="group">
+      ${m?`<div class="row"><div class="grow"><div>${m.status==="Paid"?"You've paid your share":`Your balance is ${ghs(m.balance)}`}</div><div class="sub">Paid ${ghs(m.paid)} of ${ghs(m.expected)}</div></div><span class="pill ${C.pill(m.status)}">${m.status}</span></div>`:""}
+      <div class="row"><div class="grow"><div class="sub">The class has collected ${ghs(c.collected)} of ${ghs(c.target)} (${C.pct(c)})</div><div class="meter ${c.balance<=0?"full":""}" aria-hidden="true"><i style="width:${Math.min(100,c.pct)}%"></i></div></div></div>
+      <button class="row" id="contrib" type="button"><span class="grow" style="color:var(--accent)">See Class Contributions</span></button>
+    </div>`;
+}
+async function openContrib(){
+  const b=$("#contrib"), label=b.innerHTML; b.disabled=true; b.innerHTML=`<span class="spin" aria-hidden="true"></span>Loading`;
+  try{ const r=await sCall({action:"contributions"}); if(r.ok) return viewContrib(r.contrib); if(PIN_ERR.includes(r.error)) return; P.toast(P.errText(r.error)); }
+  catch(e){ P.toast(P.errText(e)); }
+  if(document.body.contains(b)){ b.disabled=false; b.innerHTML=label; }
+}
+function viewContrib(c){
+  if(!me) return; // signed out while loading
+  let q="", f="All";
+  app.innerHTML=`
+  <div class="fade">
+    <button class="btn btn-plain" id="back" type="button" style="padding-left:0">‹ My Class</button>
+    <h1 class="large-title" style="margin-top:0">Contributions</h1>
+    <p class="lede" style="margin:0">${esc(c.title)} · as at ${esc(C.day(c.updated))}, ${esc(c.updated.slice(11,16))}</p>
+    ${C.summary(c)}
+    <h2 class="section-h">Students</h2>
+    <div class="stack">
+      <label class="search"><input id="q" type="search" placeholder="Search name" aria-label="Search students"></label>
+      <div class="seg" role="radiogroup" aria-label="Payment status">${["All",...C.STATUSES].map(x=>`<button type="button" data-f="${x}" aria-pressed="${x===f}" style="padding:0 4px">${x} ${x==="All"?c.rows.length:C.count(c,x)}</button>`).join("")}</div>
+      <div class="group" id="list"></div>
+    </div>
+    <details class="log" open><summary>Recent Transactions · ${c.payments.length}</summary>
+      <div class="group">${c.payments.length?c.payments.map(p=>`
+        <div class="row crow2"><div class="grow"><div class="n">${esc(p.name)}${p.me?" (you)":""}</div><div class="sub" style="font-size:13px;overflow-wrap:anywhere">${esc(C.day(p.date))} · ${esc(p.method)}${p.ref?` · <span class="mono">${esc(p.ref)}</span>`:""} · recorded by ${esc(p.by)}</div></div><b style="white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums">${ghs(p.amount)}</b></div>`).join("")
+        :`<div class="empty">No payments recorded yet.</div>`}</div></details>
+    <p class="section-f">Only class reps can record or change payments. If yours looks wrong, go back and tap Report an Issue.</p>
+  </div>`;
+  const draw=()=>{
+    const k=q.toLowerCase();
+    const L=C.byName(c.rows).filter(r=>(f==="All"||r.status===f)&&(!k||r.name.toLowerCase().includes(k)));
+    $("#list").innerHTML=L.length?L.map(r=>`<div class="row crow2"><div class="grow"><div class="n">${esc(r.name)}${r.me?" (you)":""}</div><div class="sub" style="font-size:13px">Paid ${ghs(r.paid)} · balance ${ghs(r.balance)}${r.over?` · ${ghs(r.over)} extra`:""}</div></div><span class="pill ${C.pill(r.status)}">${r.status}</span></div>`).join(""):`<div class="empty">No students match.</div>`;
+  };
+  $("#back").onclick=()=>{ viewHome(); $("#contrib").scrollIntoView({block:"center"}); };
+  $("#q").addEventListener("input",e=>{ q=e.target.value.trim(); draw(); });
+  app.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{ f=b.dataset.f; app.querySelectorAll("[data-f]").forEach(x=>x.setAttribute("aria-pressed",String(x===b))); draw(); });
+  draw(); window.scrollTo({top:0});
 }
 
 /* ───────── confirm details ───────── */

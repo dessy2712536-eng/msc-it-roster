@@ -166,3 +166,20 @@ textarea.input{resize:vertical;min-height:96px}
   background:var(--surface);color:var(--label);border-radius:var(--r-card);box-shadow:0 8px 32px rgba(0,0,0,.22);font:var(--t-subhead)}
 .idle-warn .grow{flex:1}
 .idle-warn .btn{flex:none;width:auto;white-space:nowrap;padding:0 var(--s4)}
+
+/* contributions: KPI tiles + progress (admin tab and student view) */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s3);margin-top:var(--s4)}
+.wrap:not(.wide) .kpis{grid-template-columns:repeat(2,1fr)}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:var(--surface);border-radius:var(--r-card);padding:var(--s3) var(--s4);min-width:0}
+@media (max-width:360px){.kpi{padding-inline:var(--s3)}}
+.kpi .k,.kpi .s{font:var(--t-footnote);color:var(--label-3)}
+.kpi .v{font:700 clamp(18px,5vw,26px)/1.25 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap:not(.wide) .kpi .v{font-size:clamp(18px,5vw,24px)}
+.progress{background:var(--surface);border-radius:var(--r-card);padding:var(--s3) var(--s4) var(--s4);margin-top:var(--s3)}
+.progress .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s3);font:var(--t-subhead);color:var(--label-2);font-variant-numeric:tabular-nums}
+.progress .top span{white-space:nowrap}
+.progress .top b{font-weight:600;color:var(--label)}
+.meter{height:10px;border-radius:5px;background:var(--fill);overflow:hidden;margin-top:var(--s2)}
+.meter i{display:block;height:100%;border-radius:5px;background:var(--accent)}
+.meter.full i{background:var(--present)}

@@ -159,5 +159,47 @@
     doc.save(`IT-Project-and-Change-Management-Chapters-${new Date().toISOString().slice(0,10)}.pdf`);
   }
 
-  window.RegisterPDF={ready, classRegister, fullRegister, thesisList, chapterList};
+  /* Contributions statement: totals, student by student, then every payment.
+     Made to be shared with the class, so it leaves out index numbers and notes. */
+  async function contributions({c, me}){
+    const C=window.Contributions, {ghs}=C, amt=n=>ghs(n).slice(4);
+    const L=await logo();
+    const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
+    let y=letterhead(doc,L,`${c.title} · Contributions Statement`);
+    const rows=C.byName(c.rows), live=c.payments.filter(p=>!p.deleted);
+    y=details(doc,y,[
+      ["Target cost",ghs(c.target)],["As at",`${C.day(c.updated)}, ${c.updated.slice(11,16)}`],
+      ["Collected",`${ghs(c.collected)} (${C.pct(c)})`],["Per student",ghs(c.share)+(c.rounded?` (rounded from ${ghs(c.autoShare)})`:"")],
+      [c.balance<0?"Surplus":"Balance left",ghs(Math.abs(c.balance))],["Students",C.STATUSES.map(s=>`${C.count(c,s)} ${s.toLowerCase()}`).join(" · ")]
+    ]);
+    const W=doc.internal.pageSize.getWidth()-28;
+    doc.setFillColor(230,230,235); doc.roundedRect(14,y+1,W,3,1.5,1.5,"F");
+    const w=W*Math.min(100,c.pct)/100;
+    if(w>=3){ doc.setFillColor(...(c.balance<=0?COLOR.Present:BLUE)); doc.roundedRect(14,y+1,w,3,1.5,1.5,"F"); }
+    const heading=(t,at)=>{ if(at>doc.internal.pageSize.getHeight()-40){ doc.addPage(); at=20; } doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.setTextColor(...INK); doc.text(t,14,at); return at+3; };
+    const tone={Paid:COLOR.Present,Partial:COLOR.Excused,Unpaid:COLOR.Absent};
+    y=heading("Student contributions",y+12);
+    doc.autoTable({...tableStyle, startY:y,
+      head:[["No.","Student","Expected","Paid","Balance","Status","Last payment"]],
+      body:rows.map((r,i)=>[i+1,r.name,amt(r.expected),amt(r.paid),amt(r.balance),r.status,C.day(r.lastDate)||"—"]),
+      foot:[["","Total (GHS)",amt(C.total(rows,"expected")),amt(C.total(rows,"paid")),amt(C.total(rows,"balance")),"",""]], showFoot:"lastPage",
+      footStyles:{fillColor:[235,240,248],textColor:INK,fontStyle:"bold"},
+      columnStyles:{0:{cellWidth:11,halign:"right"},2:{cellWidth:23,halign:"right"},3:{cellWidth:23,halign:"right"},4:{cellWidth:23,halign:"right"},5:{cellWidth:18,fontStyle:"bold"},6:{cellWidth:26}},
+      didParseCell:d=>{ if(d.section!=="body"&&d.column.index>=2&&d.column.index<=4) d.cell.styles.halign="right";
+        if(d.section==="body"&&d.column.index===5) d.cell.styles.textColor=tone[d.cell.raw]; }
+    });
+    y=doc.lastAutoTable.finalY;
+    if(c.offList){ doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(`Total collected also includes ${ghs(c.offList)} from people no longer on the class list.`,14,y+5); y+=5; }
+    y=heading("Transactions",y+11);
+    doc.autoTable({...tableStyle, startY:y,
+      head:[["Date","Student","Amount (GHS)","Method","Reference","Recorded by"]],
+      body:live.length?live.map(p=>[C.day(p.date),p.name,amt(p.amount),p.method,p.ref||"—",p.by.split("@")[0]]):[[{content:"No payments recorded yet.",colSpan:6,styles:{halign:"center",textColor:GREY}}]],
+      columnStyles:{0:{cellWidth:23},2:{cellWidth:25,halign:"right"},3:{cellWidth:26},4:{cellWidth:33},5:{cellWidth:31}},
+      didParseCell:d=>{ if(d.section==="head"&&d.column.index===2) d.cell.styles.halign="right"; }
+    });
+    footers(doc, me);
+    doc.save(`${C.fileName(c)}.pdf`);
+  }
+
+  window.RegisterPDF={ready, classRegister, fullRegister, thesisList, chapterList, contributions};
 })();

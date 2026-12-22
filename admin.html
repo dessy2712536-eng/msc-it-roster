@@ -12,23 +12,25 @@
 <style>
   body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   /* tab bar: bottom on phones, top segmented on wider screens */
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;
     padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));border-top:.5px solid var(--sep);
     background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px)}
-  .tabs button{border:0;background:none;color:var(--label-3);display:flex;flex-direction:column;align-items:center;gap:3px;min-height:48px;
-    font:500 11px/1 var(--font);cursor:pointer;position:relative;border-radius:10px}
+  .tabs button{flex:1 1 auto;padding:1px 2px;border:0;background:none;color:var(--label-3);display:flex;flex-direction:column;align-items:center;gap:3px;min-height:48px;
+    font:500 10px/1 var(--font);cursor:pointer;position:relative;border-radius:10px}
   .tabs button svg{width:26px;height:26px}
   .tabs button[aria-current="page"]{color:var(--accent)}
   .tabs .badge{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--absent);color:#fff;font:600 11px/18px var(--font)}
   @media (prefers-reduced-transparency:reduce){.tabs{backdrop-filter:none;background:var(--surface)}}
   @media (min-width:820px){
     body{padding-bottom:0}
-    .tabs{position:static;display:inline-grid;grid-auto-flow:column;grid-template-columns:none;background:var(--fill);border:0;border-radius:10px;padding:2px;gap:2px;backdrop-filter:none}
-    .tabs button{flex-direction:row;min-height:34px;padding:0 16px;font:600 14px/1 var(--font);color:var(--label);gap:6px}
+    .tabs{position:static;display:inline-grid;grid-auto-flow:column;background:var(--fill);border:0;border-radius:10px;padding:2px;gap:2px;backdrop-filter:none}
+    .tabs button{flex-direction:row;min-height:34px;padding:0 12px;font:600 14px/1 var(--font);color:var(--label);gap:6px}
     .tabs button svg{width:18px;height:18px}
     .tabs button[aria-current="page"]{background:var(--surface);color:var(--label);box-shadow:0 1px 3px rgba(0,0,0,.12)}
     .tabs .badge{position:static}
+    #topActions{flex-wrap:nowrap}
   }
+  @media (min-width:820px) and (max-width:1139px){.tabs button svg{display:none} .tabs button{padding:0 9px;font-size:13px} .topbar .prog{display:none}}
   .topbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s3)}
   .topbar > .hstack:first-child{min-width:0;flex:1}
   .topbar .org,.topbar .prog{overflow:hidden;text-overflow:ellipsis}
@@ -73,6 +75,25 @@
   .login{max-width:420px;margin:0 auto}
   td.topic{min-width:320px;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
   td.topic.none{color:var(--label-3);font-style:italic}
+  /* contributions */
+  @media (max-width:420px){.seg .kf{padding:0 4px}}
+  #ctable th,#ctable td{padding-inline:8px}
+  #ctable td:not(.n){white-space:nowrap}
+  #ctable .btn{font-size:13px;min-height:34px;padding:0 10px}
+  .cact{white-space:nowrap;text-align:right}
+  .cact .btn+.btn{margin-left:6px}
+  .sub2{font:var(--t-footnote);color:var(--label-3)}
+  td .sub2{font-weight:400}
+  .log{margin-top:var(--s6)}
+  .log summary{cursor:pointer;font:var(--t-headline);padding:var(--s2) var(--s1);margin-bottom:var(--s2)}
+  .pay{display:block}
+  .pay.gone .amt,.pay.gone .meta{text-decoration:line-through;color:var(--label-3)}
+  .pay .meta{font:var(--t-footnote);color:var(--label-3);overflow-wrap:anywhere;margin-top:2px}
+  .pay .amt{font:var(--t-headline);font-variant-numeric:tabular-nums}
+  .pick{max-height:232px;overflow:auto}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+  .two .field{min-width:0}
+  @media (max-width:420px){.two{grid-template-columns:1fr}}
   .pinc{white-space:nowrap}
   .pinc .btn{margin-left:6px}
 </style>
@@ -97,6 +118,7 @@
 <script src="assets/timetable.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script src="assets/contributions.js"></script>
 <script src="assets/pdf.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -112,6 +134,7 @@ const ICON={
   students:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.8 14.2c2.3.2 3.9 1.8 4.7 4.8"/></svg>`,
   thesis:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 12 4l9.5 4.5L12 13z"/><path d="M6.5 10.5V15c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.5"/><path d="M21.5 8.5V14"/></svg>`,
   chapters:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10.3 5 7.8 4.5 4 4.5v13c3.8 0 6.3.5 8 2 1.7-1.5 4.2-2 8-2v-13c-3.8 0-6.3.5-8 2z"/><path d="M12 6.5v13"/></svg>`,
+  contributions:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="9" width="17" height="11.5" rx="2"/><path d="M3.5 13.5h17M12 9v11.5M12 9C9.5 9 7.5 7.8 7.5 6A2.2 2.2 0 0 1 9.7 3.8C11.3 3.8 12 6 12 9zM12 9c2.5 0 4.5-1.2 4.5-3a2.2 2.2 0 0 0-2.2-2.2C12.7 3.8 12 6 12 9z"/></svg>`,
   feedback:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/></svg>`
 };
 const searchIcon=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
@@ -154,11 +177,11 @@ async function reload(){ D=await api({action:"admin"}); renderTabs(); }
 function startApp(){ P.idle.start(lock); $("#topActions").hidden=false; $("#who").textContent=`Class Rep · ${who(D.me||EMAIL)}`; $("#lock").onclick=lock; renderTabs(); show(tab); }
 function renderTabs(){
   const open=(D.feedback||[]).filter(f=>f.status!=="Resolved").length;
-  const items=[["register","Register"],["students","Students"],["thesis","Thesis"],["chapters","Chapters"],["feedback","Feedback"]];
+  const items=[["register","Register"],["students","Students"],["thesis","Thesis"],["chapters","Chapters"],["contributions","Contributions"],["feedback","Feedback"]];
   $("#tabs").innerHTML=items.map(([k,l])=>`<button type="button" data-tab="${k}" ${k===tab?'aria-current="page"':""}>${ICON[k]}<span>${l}</span>${k==="feedback"&&open?`<span class="badge" aria-label="${open} open">${open}</span>`:""}</button>`).join("");
   $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
 }
-function show(t){ tab=t; renderTabs(); ({register:viewRegister, students:viewStudents, thesis:viewThesis, chapters:viewChapters, feedback:viewFeedback})[t](); window.scrollTo({top:0}); }
+function show(t){ tab=t; renderTabs(); ({register:viewRegister, students:viewStudents, thesis:viewThesis, chapters:viewChapters, contributions:viewContributions, feedback:viewFeedback})[t](); window.scrollTo({top:0}); }
 
 /* ───────── register list ───────── */
 let rCourse="";
@@ -550,6 +573,241 @@ function viewChapters(){
     document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
   };
   draw();
+}
+
+/* ───────── contributions (class levies) ───────── */
+const C=window.Contributions, ghs=C.ghs;
+let kQ="", kFilter="All", kSort={k:"name",d:1}, kLogOpen=true, kLogAll=false;
+const LOG_ROWS=20;
+const payId=()=>"P"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2,12));
+function viewContributions(){
+  const c=D.contrib;
+  if(!c){ // the website can go live a little before the Apps Script does
+    app.innerHTML=`<div class="fade"><h1 class="large-title">Contributions</h1><div class="banner err"><span class="ic">!</span><span>The class sheet's script needs updating before this tab works. In Apps Script, paste the latest backend/Code.gs and deploy a new version.</span></div></div>`;
+    return;
+  }
+  const live=c.payments.filter(p=>!p.deleted);
+  app.innerHTML=`
+  <div class="fade">
+    <div class="titlebar">
+      <h1 class="large-title">Contributions</h1>
+      <div class="hstack">
+        <button class="btn btn-gray btn-sm" id="kset" type="button">Settings</button>
+        <button class="btn btn-tinted btn-sm" id="kpdf" type="button">Download PDF</button>
+        <button class="btn btn-tinted btn-sm" id="kxls" type="button">Download Excel</button>
+        <button class="btn btn-filled btn-sm" id="kadd" type="button">＋ Record Payment</button>
+      </div>
+    </div>
+    ${C.summary(c)}
+    ${c.offList?`<p class="section-f">Total collected includes ${ghs(c.offList)} from people no longer on the class list. Those payments are in the log below but not in the table.</p>`:""}
+    <div class="hstack" style="margin-top:var(--s5)">
+      <label class="search">${searchIcon}<input id="kq" type="search" placeholder="Search name, index or reference" value="${esc(kQ)}" aria-label="Search contributions"></label>
+      <div class="seg" role="radiogroup" aria-label="Payment status">${["All",...C.STATUSES].map(f=>`<button type="button" class="kf" data-f="${f}" aria-pressed="${f===kFilter}">${f} ${f==="All"?c.rows.length:C.count(c,f)}</button>`).join("")}</div>
+    </div>
+    <div class="tablewrap" style="margin-top:var(--s3)"><table id="ctable">
+      <thead><tr>${[["name","Student"],["expected","Expected"],["paid","Paid"],["balance","Balance"],["status","Status"],["lastDate","Last payment"],[null,""]]
+        .map(([k,l])=>`<th scope="col" ${k?`data-k="${k}"`:`aria-label="Actions"`} ${["expected","paid","balance"].includes(k)?`style="text-align:right"`:""}>${l}${k&&kSort.k===k?(kSort.d>0?" ↑":" ↓"):""}</th>`).join("")}</tr></thead>
+      <tbody id="kb"></tbody></table></div>
+    <details class="log" id="klog" ${kLogOpen?"open":""}>
+      <summary>Recent Transactions · ${live.length}</summary>
+      <div class="tablewrap"><table style="min-width:820px">
+        <thead><tr>${["Date","Student","Amount","Method","Reference","Recorded by"].map(l=>`<th scope="col" style="cursor:default${l==="Amount"?";text-align:right":""}">${l}</th>`).join("")}</tr></thead>
+        <tbody>${live.length?(kLogAll?live:live.slice(0,LOG_ROWS)).map(p=>`<tr>
+          <td style="white-space:nowrap">${esc(C.day(p.date))}</td><td class="n">${esc(p.name)}</td><td class="num">${ghs(p.amount)}</td>
+          <td>${esc(p.method)}</td><td class="m">${esc(p.ref||"—")}</td><td>${esc(who(p.by))}</td></tr>`).join("")
+          :`<tr><td colspan="6" style="text-align:center;color:var(--label-3);padding:28px">No payments yet. Tap Record Payment to add the first one.</td></tr>`}</tbody></table></div>
+      ${!kLogAll&&live.length>LOG_ROWS?`<div style="text-align:center"><button class="btn btn-plain" id="kall" type="button">Show All ${live.length}</button></div>`:""}
+    </details>
+  </div>`;
+  const draw=()=>{
+    const k=kQ.toLowerCase();
+    const refs={}; if(k) live.forEach(p=>{ if((p.ref||"").toLowerCase().includes(k)) refs[p.idx]=1; });
+    const L=C.byName(c.rows).filter(r=>(kFilter==="All"||r.status===kFilter)&&(!k||r.name.toLowerCase().includes(k)||r.idx.includes(k)||refs[r.idx]))
+      .sort((a,b)=>{ const A=a[kSort.k], B=b[kSort.k]; return (typeof A==="number"?A-B:String(A).localeCompare(String(B),"en",{sensitivity:"base"}))*kSort.d; });
+    $("#kb").innerHTML=L.length?L.map(r=>`<tr>
+      <td class="n">${esc(r.name)}<div class="sub2 mono">${esc(r.idx)}</div></td>
+      <td class="num">${ghs(r.expected)}</td><td class="num" style="font-weight:600">${ghs(r.paid)}</td>
+      <td class="num">${ghs(r.balance)}${r.over?`<div class="sub2">${ghs(r.over)} extra</div>`:""}</td>
+      <td><span class="pill ${C.pill(r.status)}">${r.status}</span></td>
+      <td>${r.lastDate?`${esc(C.day(r.lastDate))}<div class="sub2 mono" style="font-size:12px;max-width:170px;overflow:hidden;text-overflow:ellipsis" title="${esc(r.lastRef)}">${esc(r.lastRef||"No reference")}</div>`:"—"}</td>
+      <td class="cact"><button class="btn btn-tinted btn-sm" type="button" data-add="${esc(r.idx)}" aria-label="Add payment for ${esc(r.name)}">＋ Add Payment</button><button class="btn btn-gray btn-sm" type="button" data-hist="${esc(r.idx)}" aria-label="View history for ${esc(r.name)}">View History</button></td></tr>`).join("")
+      :`<tr><td colspan="7" style="text-align:center;color:var(--label-3);padding:28px">No students match.</td></tr>`;
+  };
+  $("#kq").addEventListener("input",e=>{ kQ=e.target.value.trim(); draw(); });
+  app.querySelectorAll(".seg [data-f]").forEach(b=>b.onclick=()=>{ kFilter=b.dataset.f; viewContributions(); });
+  app.querySelectorAll("th[data-k]").forEach(th=>th.onclick=()=>{ const k=th.dataset.k; kSort={k, d:kSort.k===k?-kSort.d:(k==="paid"||k==="lastDate"?-1:1)}; viewContributions(); });
+  $("#kb").addEventListener("click",e=>{ const a=e.target.closest("[data-add]"), h=e.target.closest("[data-hist]"); if(a) sheetPayment({idx:a.dataset.add}); else if(h) sheetHistory(h.dataset.hist); });
+  $("#klog").addEventListener("toggle",e=>{ kLogOpen=e.target.open; });
+  if($("#kall")) $("#kall").onclick=()=>{ kLogAll=true; const y=scrollY; viewContributions(); scrollTo(0,y); };
+  $("#kadd").onclick=()=>sheetPayment({});
+  $("#kset").onclick=sheetLevy;
+  $("#kpdf").onclick=async ()=>{
+    if(!window.RegisterPDF||!RegisterPDF.ready()) return P.toast("PDF tools couldn't load. Check your connection and refresh.");
+    const b=$("#kpdf"); P.busy(b,true,"Preparing");
+    try{ await RegisterPDF.contributions({c, me:who(D.me||EMAIL)}); }
+    catch(e){ P.toast("Couldn't create the PDF."); }
+    finally{ P.busy(b,false); }
+  };
+  $("#kxls").onclick=()=>{
+    if(!window.XLSX) return P.toast("Excel export couldn't load. Check your connection.");
+    try{ C.excel(c, who(D.me||EMAIL)); }catch(e){ P.toast("Couldn't create the Excel file."); }
+  };
+  draw();
+}
+/* Redraw behind the sheet without losing the place in the list */
+function refreshContrib(r){ D.contrib=r.contrib; const y=scrollY; viewContributions(); scrollTo(0,y); }
+const sheetErr=`<div id="serr" class="banner err" hidden role="alert"><span class="ic">!</span><span id="serrT"></span></div>`;
+const sheetFail=t=>{ $("#serrT").textContent=t; $("#serr").hidden=false; $("#serr").scrollIntoView({block:"nearest"}); };
+
+/* Record a payment, or edit one (pay) */
+function sheetPayment({idx="", pay=null}){
+  const c=D.contrib, id=pay?pay.id:payId();
+  let sel=pay?pay.idx:idx, warned="";
+  const row=i=>c.rows.find(r=>r.idx===i)||(pay&&pay.idx===i?{idx:i,name:pay.name,gone:true}:null);
+  P.openSheet({
+    title:pay?"Edit Payment":"Record Payment",
+    left:`<button class="btn btn-plain" data-close type="button">Cancel</button>`,
+    body:`
+      <form id="fp" class="stack" novalidate>
+        <div class="field"><label for="pStu">Student</label><div id="pWho"></div></div>
+        <div class="two">
+          <div class="field"><label for="pAmt">Amount paid (GHS)</label><input id="pAmt" class="input" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0.00" value="${pay?pay.amount.toFixed(2):""}"></div>
+          <div class="field"><label for="pDate">Date of payment</label><input id="pDate" class="input" type="date" max="${P.today()}" value="${esc(pay?pay.date:P.today())}"></div>
+        </div>
+        <div class="field"><label for="pMeth">Payment method</label><select id="pMeth" class="input">${c.methods.map(m=>`<option ${pay&&pay.method===m?"selected":""}>${esc(m)}</option>`).join("")}</select></div>
+        <div class="field"><label for="pRef">Reference / transaction ID</label><input id="pRef" class="input mono" autocomplete="off" maxlength="60" value="${esc(pay?pay.ref:"")}"></div>
+        <div class="field"><label for="pNote">Notes (optional, only admins see these)</label><input id="pNote" class="input" autocomplete="off" maxlength="200" placeholder="e.g. Paid via sister's MoMo" value="${esc(pay?pay.notes:"")}"></div>
+        <div class="field"><label>Recorded by</label><div class="input" style="background:var(--fill)">${esc(who(pay?pay.by:(D.me||EMAIL)))}</div></div>
+        ${sheetErr}
+        <button class="btn btn-filled" id="send" type="submit">${pay?"Save Changes":"Save Payment"}</button>
+      </form>`,
+    onMount(sc){
+      const box=$("#pWho");
+      const drawWho=focus=>{
+        const r=row(sel);
+        if(r){
+          box.innerHTML=`<div class="group"><div class="row"><div class="grow"><div>${esc(r.name)}</div><div class="sub" style="font-size:13px"><span class="mono">${esc(r.idx)}</span>${r.gone?" · no longer on the class list":` · paid ${ghs(r.paid)} · balance ${ghs(r.balance)}`}</div></div><button class="btn btn-plain" id="pStu" type="button" style="padding-right:0">Change</button></div></div>`;
+          $("#pStu").onclick=()=>{ sel=""; drawWho(true); };
+          return;
+        }
+        box.innerHTML=`<input id="pStu" class="input" type="search" autocomplete="off" placeholder="Search name or index number"><div class="group pick" id="pList" style="margin-top:var(--s2)"></div>`;
+        const list=()=>{
+          const k=$("#pStu").value.trim().toLowerCase();
+          const L=C.byName(c.rows).filter(x=>!k||x.name.toLowerCase().includes(k)||x.idx.includes(k));
+          $("#pList").innerHTML=L.length?L.map(x=>`<button class="row" type="button" data-i="${esc(x.idx)}"><span class="grow">${esc(x.name)}<span class="sub mono" style="display:block;font-size:13px">${esc(x.idx)}</span></span><span class="pill ${C.pill(x.status)}">${x.status}</span></button>`).join(""):`<div class="row" style="color:var(--label-3)">No students match.</div>`;
+        };
+        $("#pStu").addEventListener("input",list);
+        $("#pStu").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); const f=$("#pList [data-i]"); if(f&&$("#pStu").value.trim()) f.click(); } });
+        $("#pList").onclick=e=>{ const b=e.target.closest("[data-i]"); if(!b) return; sel=b.dataset.i; $("#serr").hidden=true; drawWho(); $("#pAmt").focus(); };
+        list(); if(focus) $("#pStu").focus();
+      };
+      drawWho(); if(sel) $("#pAmt").focus({preventScroll:true}); else $("#pStu").focus({preventScroll:true});
+      $("#fp").addEventListener("input",()=>{ $("#serr").hidden=true; });
+      $("#fp").addEventListener("submit", async e=>{
+        e.preventDefault();
+        const amount=$("#pAmt").value.replace(/[,\s]/g,""), date=$("#pDate").value, method=$("#pMeth").value, ref=$("#pRef").value.trim(), notes=$("#pNote").value.trim();
+        if(!sel) return sheetFail(P.MSG.student_required);
+        if(!/^\d{1,7}(\.\d{1,2})?$/.test(amount)||!+amount) return sheetFail(P.MSG.amount_invalid);
+        if(!date||date>P.today()) return sheetFail(P.MSG.pay_date_invalid);
+        // Worth a second look, but both can be right (one transfer can cover two students), so saving again goes ahead
+        const same=ref&&c.payments.find(p=>!p.deleted&&p.id!==id&&(p.ref||"").toLowerCase()===ref.toLowerCase());
+        const warn=same?`Reference ${ref} is already on ${same.name}'s payment of ${ghs(same.amount)}. If that's right, tap ${pay?"Save Changes":"Save Payment"} again.`
+          :!ref&&method!=="Cash"?`There's no reference for this ${method} payment. Add it, or tap ${pay?"Save Changes":"Save Payment"} again to save without one.`:"";
+        if(warn&&warned!==warn){ warned=warn; return sheetFail(warn); }
+        const btn=$("#send"); P.busy(btn,true,"Saving");
+        try{
+          const r=await api({action:"savePayment", id, isNew:!pay, levyId:c.levyId, idx:sel, amount, date, method, ref, notes});
+          const n=row(sel).name; P.closeSheet(true); refreshContrib(r);
+          if(pay) sheetHistory(sel);
+          P.toast(pay?"Payment updated":`${ghs(+amount)} recorded for ${n}`);
+        }catch(err){ if(!document.body.contains(btn)) return; sheetFail(P.errText(err)); P.busy(btn,false); }
+      });
+    }
+  });
+}
+
+/* Every payment recorded for one student, deleted ones included */
+function sheetHistory(idx){
+  const c=D.contrib, r=c.rows.find(x=>x.idx===idx), L=c.payments.filter(p=>p.idx===idx);
+  P.openSheet({
+    title:"Payment History",
+    left:`<button class="btn btn-plain" data-close type="button">Done</button>`,
+    right:r?`<button class="btn btn-plain" id="hAdd" type="button">Add</button>`:"",
+    body:`
+      <div class="group">
+        <div class="row"><div class="grow"><div style="font:var(--t-headline)">${esc(r?r.name:(L[0]||{}).name)}</div><div class="sub mono" style="font-size:13px">${esc(idx)}</div></div>${r?`<span class="pill ${C.pill(r.status)}">${r.status}</span>`:""}</div>
+        ${r?`<div class="row"><span class="grow">Paid</span><span class="val">${ghs(r.paid)} of ${ghs(r.expected)}</span></div>
+        <div class="row"><span class="grow">Balance</span><span class="val">${ghs(r.balance)}</span></div>`:""}
+      </div>
+      ${sheetErr}
+      <div class="group">${L.length?L.map(p=>`
+        <div class="row pay ${p.deleted?"gone":""}">
+          <div class="hstack" style="justify-content:space-between"><span class="amt">${ghs(p.amount)}</span><span class="sub">${esc(C.day(p.date))}</span></div>
+          <div class="meta">${esc(p.method)}${p.ref?` · <span class="mono">${esc(p.ref)}</span>`:""}${p.notes?` · ${esc(p.notes)}`:""}</div>
+          <div class="meta" style="text-decoration:none">Recorded ${esc(p.on)} by ${esc(who(p.by))}${p.editedOn?`<br>Edited ${esc(p.editedOn)} by ${esc(who(p.editedBy))}`:""}${p.deleted?`<br>Deleted ${esc(p.deletedOn)} by ${esc(who(p.deletedBy))}`:""}</div>
+          ${p.deleted?"":`<div class="hstack" style="margin-top:8px;gap:var(--s2)"><button class="btn btn-gray btn-sm" type="button" data-edit="${esc(p.id)}">Edit</button><button class="btn btn-danger btn-sm" type="button" data-del="${esc(p.id)}">Delete</button></div>`}
+        </div>`).join(""):`<div class="row" style="justify-content:center;color:var(--label-3);padding:28px">No payments recorded yet.</div>`}</div>`,
+    onMount(sc){
+      if($("#hAdd")) $("#hAdd").onclick=()=>sheetPayment({idx});
+      sc.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>sheetPayment({pay:L.find(p=>p.id===b.dataset.edit)}));
+      sc.querySelectorAll("[data-del]").forEach(b=>b.onclick=async ()=>{
+        if(b.dataset.armed!=="1"){ b.dataset.armed="1"; b.textContent="Tap Again to Delete"; return; }
+        P.busy(b,true,"Deleting");
+        try{ const res=await api({action:"deletePayment", id:b.dataset.del}); P.closeSheet(true); refreshContrib(res); sheetHistory(idx); P.toast("Payment deleted"); }
+        catch(err){ if(!document.body.contains(b)) return; sheetFail(P.errText(err)); P.busy(b,false); }
+      });
+    }
+  });
+}
+
+/* Levy name, target and rounded share; or start the next levy */
+function sheetLevy(){
+  const c=D.contrib;
+  let fresh=false, armed=false;
+  P.openSheet({
+    title:"Contribution Settings",
+    left:`<button class="btn btn-plain" data-close type="button">Cancel</button>`,
+    body:`
+      <form id="fl" class="stack" novalidate>
+        <div class="field"><label id="lModeL">What do you want to do?</label>
+          <div class="seg" role="radiogroup" aria-labelledby="lModeL"><button type="button" data-m="0" aria-pressed="true" style="min-height:40px">Edit this levy</button><button type="button" data-m="1" aria-pressed="false" style="min-height:40px">Start a new levy</button></div></div>
+        <div class="field"><label for="lTitle">Levy name</label><input id="lTitle" class="input" maxlength="60" autocomplete="off" value="${esc(c.title)}"></div>
+        <div class="field"><label for="lTarget">Total target (GHS)</label><input id="lTarget" class="input" inputmode="decimal" autocomplete="off" maxlength="12" value="${c.target.toFixed(2)}"></div>
+        <div class="field"><label for="lShare">Rounded share per student (GHS, optional)</label><input id="lShare" class="input" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Leave blank to split the target equally" value="${c.rounded?c.rounded.toFixed(2):""}">
+          <span class="hint" id="lHint" aria-live="polite"></span></div>
+        ${sheetErr}
+        <button class="btn btn-filled" id="send" type="submit">Save</button>
+      </form>`,
+    onMount(sc){
+      const num=s=>{ s=$(s).value.replace(/[,\s]/g,""); return /^\d{1,7}(\.\d{1,2})?$/.test(s)&&+s?+s:0; };
+      const hint=()=>{
+        const t=num("#lTarget"), s=num("#lShare"), n=c.students; if(!t||!n){ $("#lHint").textContent=""; return; }
+        const auto=Math.ceil(Math.round(t*100)/n)/100, all=Math.round(s*100)*n/100, gap=Math.round((all-t)*100)/100;
+        $("#lHint").textContent=!s?`An equal split is ${ghs(auto)} each for ${n} students.`
+          :`${n} × ${ghs(s)} = ${ghs(all)}. ${gap>0?`That leaves a buffer of ${ghs(gap)}.`:gap<0?`That is ${ghs(-gap)} short of the target.`:"That matches the target."}`;
+      };
+      sc.addEventListener("input",()=>{ armed=false; $("#serr").hidden=true; hint(); }); hint();
+      sc.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{
+        fresh=b.dataset.m==="1"; armed=false; $("#serr").hidden=true;
+        sc.querySelectorAll("[data-m]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+        $("#lTitle").value=fresh?"":c.title; $("#lTarget").value=fresh?"":c.target.toFixed(2); $("#lShare").value=fresh||!c.rounded?"":c.rounded.toFixed(2);
+        $("#send").textContent=fresh?"Start New Levy":"Save"; hint(); $("#lTitle").focus();
+      });
+      $("#fl").addEventListener("submit", async e=>{
+        e.preventDefault();
+        const title=$("#lTitle").value.trim(), rounded=$("#lShare").value.trim();
+        if(!title) return sheetFail(P.MSG.levy_title_required);
+        if(!num("#lTarget")) return sheetFail(P.MSG.target_invalid);
+        if(rounded&&!num("#lShare")) return sheetFail(P.MSG.share_invalid);
+        if(fresh&&!armed){ armed=true; return sheetFail(`Everyone will start at GHS 0.00 for ${title}. The ${c.title} payments stay in the Google Sheet but leave this page, so download the statement first. Tap Start New Levy again to go ahead.`); }
+        const btn=$("#send"); P.busy(btn,true,"Saving");
+        try{
+          const r=await api({action:"setLevy", levyId:c.levyId, title, target:num("#lTarget"), rounded:rounded?num("#lShare"):"", startNew:fresh});
+          P.closeSheet(true); refreshContrib(r); P.toast(fresh?`${title} started`:"Settings saved");
+        }catch(err){ if(!document.body.contains(btn)) return; sheetFail(P.errText(err)); P.busy(btn,false); }
+      });
+    }
+  });
 }
 
 /* ───────── feedback ───────── */
