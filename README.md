@@ -15,8 +15,8 @@ Every issue a student reports is **emailed to both admins** and listed on the Fe
 
 **Thesis topics.** Students choose MPhil or MSc and enter their thesis topic, which is saved on the `Thesis` tab. Admins see all topics on the **Thesis** tab and can download a PDF (Date, Index No., Full Name, Programme, Thesis Topic) filtered by programme or submission status.
 
-**Contributions (class levies).** Admins record payments on the **Contributions** tab, edit or delete them from a student's **View History**, and download a PDF or Excel statement to share with the class. Students see the totals, everyone's payment status and the transactions on their portal, read-only and behind their PIN. **Settings** changes the levy's name, target and optional rounded share, or starts a new levy for the next collection.
-- `Levies` tab: one row per levy; the last row is the current one. The share is the target divided by the students on the Master List, rounded up to the next pesewa, unless a rounded share is set.
+**Contributions (class levies).** Admins record payments on the **Contributions** tab, edit or delete them from a student's **View History**, and download a PDF or Excel statement to share with the class. Students see the totals, everyone's payment status and the transactions on their portal, read-only and behind their PIN. **Settings** changes the levy's name, target and optional fixed amount per student (use it when not everyone will pay), or starts a new levy for the next collection.
+- `Levies` tab: one row per levy; the last row is the current one. The share is the target divided by the students on the Master List, rounded up to the next pesewa, unless a fixed amount is set in the `Rounded Share (GHS)` column.
 - `Payments` tab: one row per payment. Deleted payments stay there marked `Deleted` and stop counting. Every change is also written to the `Log` tab.
 - Classmates never see index numbers or payment notes, and the shared statements leave them out, because an index number without a PIN can be claimed by whoever enters it first.
 

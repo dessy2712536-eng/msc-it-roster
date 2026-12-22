@@ -169,7 +169,7 @@
     const rows=C.byName(c.rows), live=c.payments.filter(p=>!p.deleted);
     y=details(doc,y,[
       ["Target cost",ghs(c.target)],["As at",`${C.day(c.updated)}, ${c.updated.slice(11,16)}`],
-      ["Collected",`${ghs(c.collected)} (${C.pct(c)})`],["Per student",ghs(c.share)+(c.rounded?` (rounded from ${ghs(c.autoShare)})`:"")],
+      ["Collected",`${ghs(c.collected)} (${C.pct(c)})`],["Per student",ghs(c.share)],
       [c.balance<0?"Surplus":"Balance left",ghs(Math.abs(c.balance))],["Students",C.STATUSES.map(s=>`${C.count(c,s)} ${s.toLowerCase()}`).join(" · ")]
     ]);
     const W=doc.internal.pageSize.getWidth()-28;
@@ -182,7 +182,7 @@
     doc.autoTable({...tableStyle, startY:y,
       head:[["No.","Student","Expected","Paid","Balance","Status","Last payment"]],
       body:rows.map((r,i)=>[i+1,r.name,amt(r.expected),amt(r.paid),amt(r.balance),r.status,C.day(r.lastDate)||"—"]),
-      foot:[["","Total (GHS)",amt(C.total(rows,"expected")),amt(C.total(rows,"paid")),amt(C.total(rows,"balance")),"",""]], showFoot:"lastPage",
+      foot:[["","Total (GHS)","",amt(C.total(rows,"paid")),"","",""]], showFoot:"lastPage",
       footStyles:{fillColor:[235,240,248],textColor:INK,fontStyle:"bold"},
       columnStyles:{0:{cellWidth:11,halign:"right"},2:{cellWidth:23,halign:"right"},3:{cellWidth:23,halign:"right"},4:{cellWidth:23,halign:"right"},5:{cellWidth:18,fontStyle:"bold"},6:{cellWidth:26}},
       didParseCell:d=>{ if(d.section!=="body"&&d.column.index>=2&&d.column.index<=4) d.cell.styles.halign="right";

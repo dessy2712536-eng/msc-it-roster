@@ -18,7 +18,7 @@
       <div class="kpi"><div class="k">Target cost</div><div class="v">${ghs(c.target)}</div><div class="s">${esc(c.title)}</div></div>
       <div class="kpi"><div class="k">Total collected</div><div class="v" style="color:var(--present)">${ghs(c.collected)}</div><div class="s">${pct(c)} of target</div></div>
       <div class="kpi"><div class="k">${surplus?"Surplus / buffer":"Balance left"}</div><div class="v" style="color:var(${done?"--present":"--excused"})">${ghs(Math.abs(c.balance))}</div><div class="s">${surplus?"Above the target":done?"Target reached":"Still to collect"}</div></div>
-      <div class="kpi"><div class="k">Per-student share</div><div class="v">${ghs(c.share)}</div><div class="s">${c.rounded?`Rounded from ${ghs(c.autoShare)}`:`Split between ${c.students} students`}</div></div>
+      <div class="kpi"><div class="k">Per-student share</div><div class="v">${ghs(c.share)}</div><div class="s">${c.rounded?"Set by the class rep":`Split between ${c.students} students`}</div></div>
     </div>
     <div class="progress">
       <div class="top"><span><b>${pct(c)}</b> collected</span><span>${ghs(c.collected)} of ${ghs(c.target).slice(4)}</span></div>
@@ -50,7 +50,7 @@
     XLSX.utils.book_append_sheet(wb,s,"Summary");
     const t=XLSX.utils.aoa_to_sheet([["No.","Student","Expected (GHS)","Paid (GHS)","Balance (GHS)","Status","Last Payment","Last Reference"],
       ...rows.map((r,i)=>[i+1,r.name,r.expected,r.paid,r.balance,r.status,r.lastDate,r.lastRef]),
-      ["","Total",total(rows,"expected"),total(rows,"paid"),total(rows,"balance")]]);
+      ["","Total","",total(rows,"paid")]]);
     t["!cols"]=[{wch:5},{wch:34},{wch:15},{wch:12},{wch:14},{wch:10},{wch:13},{wch:22}]; money(t,[2,3,4],1);
     XLSX.utils.book_append_sheet(wb,t,"Students");
     const x=XLSX.utils.aoa_to_sheet([["Date","Student","Amount (GHS)","Method","Reference","Recorded By"],
