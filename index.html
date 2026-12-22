@@ -43,6 +43,16 @@
   @media (max-width:420px){.tt{flex-wrap:wrap}.tt .time{min-width:0;flex-basis:100%}}
   .thesis-t{font:var(--t-headline);margin-top:8px;overflow-wrap:anywhere;line-height:1.35}
   .crow2 .n{overflow-wrap:anywhere}
+  .ptable{width:100%;border-collapse:collapse;font:var(--t-subhead)}
+  .ptable th{font:600 11px/1.2 var(--font);color:var(--label-3);text-transform:uppercase;letter-spacing:.03em;text-align:left}
+  .ptable th,.ptable td{padding:10px 6px;border-bottom:.5px solid var(--sep);vertical-align:middle}
+  .ptable th:first-child,.ptable td:first-child{padding-left:var(--s4)} .ptable th:last-child,.ptable td:last-child{padding-right:var(--s3)}
+  .ptable tr:last-child td{border-bottom:0}
+  .ptable .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ptable .n{font-weight:600;overflow-wrap:anywhere}
+  .ptable .d{font:var(--t-caption);color:var(--label-3)}
+  .ptable .me td{background:var(--accent-soft)}
+  .ptable .pill{padding:5px 8px;font-size:12px}
   .search{display:flex;background:var(--fill);border-radius:10px;padding:0 12px;min-height:40px}
   .search input{border:0;background:none;font:var(--t-body);color:var(--label);flex:1;min-width:0;outline:none}
   .search:focus-within{outline:2px solid var(--accent)}
@@ -431,7 +441,7 @@ function contribCard(c){
     <div class="group">
       ${m?`<div class="row"><div class="grow"><div>${m.status==="Paid"?"You've paid your share":`Your balance is ${ghs(m.balance)}`}</div><div class="sub">Paid ${ghs(m.paid)} of ${ghs(m.expected)}</div></div><span class="pill ${C.pill(m.status)}">${m.status}</span></div>`:""}
       <div class="row"><div class="grow"><div class="sub">The class has collected ${ghs(c.collected)} of ${ghs(c.target)} (${C.pct(c)})</div><div class="meter ${c.balance<=0?"full":""}" aria-hidden="true"><i style="width:${Math.min(100,c.pct)}%"></i></div></div></div>
-      <button class="row" id="contrib" type="button"><span class="grow" style="color:var(--accent)">See Class Contributions</span></button>
+      <button class="row" id="contrib" type="button"><span class="grow" style="color:var(--accent)">See Who Has Paid</span></button>
     </div>`;
 }
 async function openContrib(){
@@ -449,7 +459,7 @@ function viewContrib(c){
     <h1 class="large-title" style="margin-top:0">Contributions</h1>
     <p class="lede" style="margin:0">${esc(c.title)} · as at ${esc(C.day(c.updated))}, ${esc(c.updated.slice(11,16))}</p>
     ${C.summary(c)}
-    <h2 class="section-h">Students</h2>
+    <h2 class="section-h">Who has paid · amounts in GHS</h2>
     <div class="stack">
       <label class="search"><input id="q" type="search" placeholder="Search name" aria-label="Search students"></label>
       <div class="seg" role="radiogroup" aria-label="Payment status">${["All",...C.STATUSES].map(x=>`<button type="button" data-f="${x}" aria-pressed="${x===f}" style="padding:0 4px">${x} ${x==="All"?c.rows.length:C.count(c,x)}</button>`).join("")}</div>
@@ -459,12 +469,12 @@ function viewContrib(c){
       <div class="group">${c.payments.length?c.payments.map(p=>`
         <div class="row crow2"><div class="grow"><div class="n">${esc(p.name)}${p.me?" (you)":""}</div><div class="sub" style="font-size:13px;overflow-wrap:anywhere">${esc(C.day(p.date))} · ${esc(p.method)}${p.ref?` · <span class="mono">${esc(p.ref)}</span>`:""} · recorded by ${esc(p.by)}</div></div><b style="white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums">${ghs(p.amount)}</b></div>`).join("")
         :`<div class="empty">No payments recorded yet.</div>`}</div></details>
-    <p class="section-f">Only class reps can record or change payments. If yours looks wrong, go back and tap Report an Issue.</p>
+    <p class="section-f">This list is view only. Only class reps can record or change payments. If yours looks wrong, go back and tap Report an Issue.</p>
   </div>`;
   const draw=()=>{
     const k=q.toLowerCase();
-    const L=C.byName(c.rows).filter(r=>(f==="All"||r.status===f)&&(!k||r.name.toLowerCase().includes(k)));
-    $("#list").innerHTML=L.length?L.map(r=>`<div class="row crow2"><div class="grow"><div class="n">${esc(r.name)}${r.me?" (you)":""}</div><div class="sub" style="font-size:13px">Paid ${ghs(r.paid)} · balance ${ghs(r.balance)}${r.over?` · ${ghs(r.over)} extra`:""}</div></div><span class="pill ${C.pill(r.status)}">${r.status}</span></div>`).join(""):`<div class="empty">No students match.</div>`;
+    const L=C.byName(c.rows).sort((a,b)=>C.STATUSES.indexOf(a.status)-C.STATUSES.indexOf(b.status)).filter(r=>(f==="All"||r.status===f)&&(!k||r.name.toLowerCase().includes(k)));
+    $("#list").innerHTML=L.length?`<table class="ptable"><thead><tr><th scope="col">Student</th><th scope="col" class="num">Paid</th><th scope="col" class="num">Balance</th><th scope="col">Status</th></tr></thead><tbody>${L.map(r=>`<tr class="${r.me?"me":""}"><td><div class="n">${esc(r.name)}${r.me?" (you)":""}</div>${r.lastDate?`<div class="d">${esc(C.day(r.lastDate))}</div>`:""}</td><td class="num">${ghs(r.paid).slice(4)}</td><td class="num">${ghs(r.balance).slice(4)}</td><td><span class="pill ${C.pill(r.status)}">${r.status}</span></td></tr>`).join("")}</tbody></table>`:`<div class="empty">No students match.</div>`;
   };
   $("#back").onclick=()=>{ viewHome(); $("#contrib").scrollIntoView({block:"center"}); };
   $("#q").addEventListener("input",e=>{ q=e.target.value.trim(); draw(); });

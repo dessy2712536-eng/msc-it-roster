@@ -760,7 +760,7 @@ function sheetHistory(idx){
   });
 }
 
-/* Levy name, target and rounded share; or start the next levy */
+/* Levy name, target and amount per student; or start the next levy */
 function sheetLevy(){
   const c=D.contrib;
   let fresh=false, armed=false;
@@ -773,7 +773,7 @@ function sheetLevy(){
           <div class="seg" role="radiogroup" aria-labelledby="lModeL"><button type="button" data-m="0" aria-pressed="true" style="min-height:40px">Edit this levy</button><button type="button" data-m="1" aria-pressed="false" style="min-height:40px">Start a new levy</button></div></div>
         <div class="field"><label for="lTitle">Levy name</label><input id="lTitle" class="input" maxlength="60" autocomplete="off" value="${esc(c.title)}"></div>
         <div class="field"><label for="lTarget">Total target (GHS)</label><input id="lTarget" class="input" inputmode="decimal" autocomplete="off" maxlength="12" value="${c.target.toFixed(2)}"></div>
-        <div class="field"><label for="lShare">Rounded share per student (GHS, optional)</label><input id="lShare" class="input" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Leave blank to split the target equally" value="${c.rounded?c.rounded.toFixed(2):""}">
+        <div class="field"><label for="lShare">Amount each student pays (GHS, optional)</label><input id="lShare" class="input" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Leave blank to split the target equally" value="${c.rounded?c.rounded.toFixed(2):""}">
           <span class="hint" id="lHint" aria-live="polite"></span></div>
         ${sheetErr}
         <button class="btn btn-filled" id="send" type="submit">Save</button>
@@ -784,7 +784,8 @@ function sheetLevy(){
         const t=num("#lTarget"), s=num("#lShare"), n=c.students; if(!t||!n){ $("#lHint").textContent=""; return; }
         const auto=Math.ceil(Math.round(t*100)/n)/100, all=Math.round(s*100)*n/100, gap=Math.round((all-t)*100)/100;
         $("#lHint").textContent=!s?`An equal split is ${ghs(auto)} each for ${n} students.`
-          :`${n} × ${ghs(s)} = ${ghs(all)}. ${gap>0?`That leaves a buffer of ${ghs(gap)}.`:gap<0?`That is ${ghs(-gap)} short of the target.`:"That matches the target."}`;
+          :gap<0?`If all ${n} students pay ${ghs(s)}, that is ${ghs(-gap)} short of the target.`
+          :`${Math.ceil(Math.round(t*100)/Math.round(s*100))} of ${n} students paying ${ghs(s)} reaches the target.`;
       };
       sc.addEventListener("input",()=>{ armed=false; $("#serr").hidden=true; hint(); }); hint();
       sc.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{

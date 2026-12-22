@@ -49,7 +49,7 @@
     method_required:"Choose how the payment was made.",
     levy_title_required:"Enter a name for this levy.",
     target_invalid:"Enter the target in GHS, for example 6500.",
-    share_invalid:"Enter the rounded share in GHS, for example 115, or leave it blank.",
+    share_invalid:"Enter the amount per student in GHS, for example 200, or leave it blank.",
     levy_changed:"Another admin has started a new levy. Refresh the page, then try again."
   };
   const errText = e => MSG[e && e.message] || MSG[e] || (e && e.name==="AbortError" ? MSG.network : (e instanceof TypeError ? MSG.network : MSG.network));
