@@ -7,6 +7,9 @@
   const pct = c => `${Number(c.pct).toLocaleString("en-GB",{maximumFractionDigits:1})}%`;
   const STATUSES = ["Paid","Partial","Unpaid"];
   const count = (c,s) => c.rows.filter(r=>r.status===s).length;
+  /* The two lists that can be printed on their own. Someone who paid part still owes, so they are on the second one. */
+  const paidRows = c => byName(c.rows.filter(r=>r.status==="Paid"));
+  const owingRows = c => byName(c.rows.filter(r=>r.status!=="Paid"));
   /* "2026-12-22" → "22 Dec 2026" */
   const day = iso => iso ? fmtDate(iso,true).replace(/^\w+, /,"") : "";
 
@@ -77,5 +80,5 @@
   const byName = rows => rows.slice().sort((a,b)=>a.name.localeCompare(b.name,"en",{sensitivity:"base"}));
   const fileName = c => `${c.title.replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"")||"Levy"}-Contributions-${today()}`;
 
-  window.Contributions = {ghs, pill, pct, day, count, STATUSES, summary, howToPay, excel, total, byName, fileName};
+  window.Contributions = {ghs, pill, pct, day, count, STATUSES, paidRows, owingRows, summary, howToPay, excel, total, byName, fileName};
 })();
