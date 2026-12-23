@@ -776,6 +776,7 @@ function sheetLevy(){
         <div class="field"><label for="lTarget">Total target (GHS)</label><input id="lTarget" class="input" inputmode="decimal" autocomplete="off" maxlength="12" value="${c.target.toFixed(2)}"></div>
         <div class="field"><label for="lShare">Amount each student pays (GHS, optional)</label><input id="lShare" class="input" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Leave blank to split the target equally" value="${c.rounded?c.rounded.toFixed(2):""}">
           <span class="hint" id="lHint" aria-live="polite"></span></div>
+        <div class="field"><label for="lPayNet">Pay with: network or bank (optional, students see this)</label><input id="lPayNet" class="input" maxlength="40" autocomplete="off" placeholder="e.g. MTN MoMo" value="${esc(c.payNet)}"></div>
         <div class="field"><label for="lPayTo">Pay to: merchant name (optional, students see this)</label><input id="lPayTo" class="input" maxlength="80" autocomplete="off" value="${esc(c.payTo)}"></div>
         <div class="field"><label for="lPayId">Merchant ID (optional)</label><input id="lPayId" class="input mono" maxlength="40" autocomplete="off" value="${esc(c.payId)}"></div>
         <div class="field"><label for="lPayPhone">Mobile number (optional)</label><input id="lPayPhone" class="input mono" inputmode="tel" maxlength="20" autocomplete="off" value="${esc(c.payPhone)}"></div>
@@ -807,7 +808,7 @@ function sheetLevy(){
         if(fresh&&!armed){ armed=true; return sheetFail(`Everyone will start at GHS 0.00 for ${title}. The ${c.title} payments stay in the Google Sheet but leave this page, so download the statement first. Tap Start New Levy again to go ahead.`); }
         const btn=$("#send"); P.busy(btn,true,"Saving");
         try{
-          const r=await api({action:"setLevy", levyId:c.levyId, title, target:num("#lTarget"), rounded:rounded?num("#lShare"):"", payTo:$("#lPayTo").value.trim(), payId:$("#lPayId").value.trim(), payPhone:$("#lPayPhone").value.trim(), startNew:fresh});
+          const r=await api({action:"setLevy", levyId:c.levyId, title, target:num("#lTarget"), rounded:rounded?num("#lShare"):"", payNet:$("#lPayNet").value.trim(), payTo:$("#lPayTo").value.trim(), payId:$("#lPayId").value.trim(), payPhone:$("#lPayPhone").value.trim(), startNew:fresh});
           P.closeSheet(true); refreshContrib(r); P.toast(fresh?`${title} started`:"Settings saved");
         }catch(err){ if(!document.body.contains(btn)) return; sheetFail(P.errText(err)); P.busy(btn,false); }
       });
