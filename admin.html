@@ -593,7 +593,7 @@ function viewContributions(){
       <h1 class="large-title">Contributions</h1>
       <div class="hstack">
         <button class="btn btn-gray btn-sm" id="kset" type="button">Settings</button>
-        <button class="btn btn-tinted btn-sm" id="kpdf" type="button">Download PDF</button>
+        <button class="btn btn-tinted btn-sm" id="kpdf" type="button">Print / PDF</button>
         <button class="btn btn-tinted btn-sm" id="kxls" type="button">Download Excel</button>
         <button class="btn btn-filled btn-sm" id="kadd" type="button">＋ Record Payment</button>
       </div>
@@ -642,13 +642,7 @@ function viewContributions(){
   if($("#kall")) $("#kall").onclick=()=>{ kLogAll=true; const y=scrollY; viewContributions(); scrollTo(0,y); };
   $("#kadd").onclick=()=>sheetPayment({});
   $("#kset").onclick=sheetLevy;
-  $("#kpdf").onclick=async ()=>{
-    if(!window.RegisterPDF||!RegisterPDF.ready()) return P.toast("PDF tools couldn't load. Check your connection and refresh.");
-    const b=$("#kpdf"); P.busy(b,true,"Preparing");
-    try{ await RegisterPDF.contributions({c, me:who(D.me||EMAIL)}); }
-    catch(e){ P.toast("Couldn't create the PDF."); }
-    finally{ P.busy(b,false); }
-  };
+  $("#kpdf").onclick=sheetPrint;
   $("#kxls").onclick=()=>{
     if(!window.XLSX) return P.toast("Excel export couldn't load. Check your connection.");
     try{ C.excel(c, who(D.me||EMAIL)); }catch(e){ P.toast("Couldn't create the Excel file."); }
@@ -659,6 +653,33 @@ function viewContributions(){
 function refreshContrib(r){ D.contrib=r.contrib; const y=scrollY; viewContributions(); scrollTo(0,y); }
 const sheetErr=`<div id="serr" class="banner err" hidden role="alert"><span class="ic">!</span><span id="serrT"></span></div>`;
 const sheetFail=t=>{ $("#serrT").textContent=t; $("#serr").hidden=false; $("#serr").scrollIntoView({block:"nearest"}); };
+
+/* Pick which list to print: paid, not paid, or the full statement */
+function sheetPrint(){
+  if(!window.RegisterPDF||!RegisterPDF.ready()) return P.toast("PDF tools couldn't load. Check your connection and refresh.");
+  const c=D.contrib, paid=C.paidRows(c).length, owing=C.owingRows(c).length, part=C.count(c,"Partial"), n=x=>`${x} student${x===1?"":"s"}`;
+  const opt=(k,t,s,off)=>`<button class="row" type="button" data-p="${k}" ${off?"disabled":""}><span class="grow">${t}<span class="sub" style="display:block;font-size:13px">${s}</span></span></button>`;
+  P.openSheet({
+    title:"Print / PDF",
+    left:`<button class="btn btn-plain" data-close type="button">Cancel</button>`,
+    body:`
+      <div class="group">
+        ${opt("paid","Paid only",paid?n(paid):"No one has paid in full yet",!paid)}
+        ${opt("owing","Not paid only",owing?`${n(owing)}${part?`, including ${part} who paid part`:""}`:"Everyone has paid",!owing)}
+        ${opt("all","Full statement","Everyone, with totals and transactions")}
+      </div>
+      <p class="section-f">Downloads a PDF. Open it to print or share it.</p>`,
+    onMount(sc){
+      sc.querySelectorAll("[data-p]").forEach(b=>b.onclick=async ()=>{
+        const k=b.dataset.p, me=who(D.me||EMAIL);
+        sc.querySelectorAll("[data-p]").forEach(x=>x.disabled=true);
+        try{ await (k==="all"?RegisterPDF.contributions({c, me}):RegisterPDF.contributionList({c, owing:k==="owing", me})); P.toast("PDF downloaded"); }
+        catch(e){ P.toast("Couldn't create the PDF."); }
+        if(document.body.contains(sc)) P.closeSheet();
+      });
+    }
+  });
+}
 
 /* Record a payment, or edit one (pay) */
 function sheetPayment({idx="", pay=null}){

@@ -201,5 +201,32 @@
     doc.save(`${C.fileName(c)}.pdf`);
   }
 
-  window.RegisterPDF={ready, classRegister, fullRegister, thesisList, chapterList, contributions};
+  /* One list on its own: students who have paid in full, or (owing) those who still have something to pay.
+     Like the statement, no index numbers. */
+  async function contributionList({c, owing, me}){
+    const C=window.Contributions, {ghs}=C, amt=n=>ghs(n).slice(4);
+    const L=await logo();
+    const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
+    const rows=owing?C.owingRows(c):C.paidRows(c), part=C.count(c,"Partial");
+    let y=letterhead(doc,L,`${c.title} · ${owing?"Not Yet Paid":"Paid"}`);
+    y=details(doc,y,[
+      ["Students listed",`${rows.length} of ${c.students}`],["As at",`${C.day(c.updated)}, ${c.updated.slice(11,16)}`],
+      ["Per student",ghs(c.share)],owing?["Still to pay",ghs(C.total(rows,"balance"))]:["Total paid",ghs(C.total(rows,"paid"))],
+      ...(owing&&part?[["Part-paid",`${part} student${part===1?"":"s"}`]]:[])
+    ]);
+    const money={cellWidth:32,halign:"right"};
+    doc.autoTable({...tableStyle, startY:y+2,
+      head:[owing?["No.","Student","Paid so far (GHS)","Balance (GHS)","Status"]:["No.","Student","Paid (GHS)","Last payment"]],
+      body:rows.map((r,i)=>owing?[i+1,r.name,amt(r.paid),amt(r.balance),r.status]:[i+1,r.name,amt(r.paid),C.day(r.lastDate)]),
+      foot:[owing?["","Total",amt(C.total(rows,"paid")),amt(C.total(rows,"balance")),""]:["","Total",amt(C.total(rows,"paid")),""]], showFoot:"lastPage",
+      footStyles:{fillColor:[235,240,248],textColor:INK,fontStyle:"bold"},
+      columnStyles:{0:{cellWidth:11,halign:"right"},2:money,3:owing?money:{cellWidth:32},4:{cellWidth:22,fontStyle:"bold"}},
+      didParseCell:d=>{ if(d.section!=="body"&&(d.column.index===2||owing&&d.column.index===3)) d.cell.styles.halign="right";
+        if(d.section==="body"&&d.column.index===4) d.cell.styles.textColor=d.cell.raw==="Partial"?COLOR.Excused:COLOR.Absent; }
+    });
+    footers(doc, me);
+    doc.save(`${C.fileName(c).replace("-Contributions-",owing?"-Not-Paid-":"-Paid-")}.pdf`);
+  }
+
+  window.RegisterPDF={ready, classRegister, fullRegister, thesisList, chapterList, contributions, contributionList};
 })();
