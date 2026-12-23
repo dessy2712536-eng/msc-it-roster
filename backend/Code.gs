@@ -59,9 +59,11 @@ const HEAD = {
   'Chapters': ['Index No.', 'Name', 'Course', 'Textbook', 'Chapter No.', 'Topic'],
   'Levies': ['Levy ID', 'Title', 'Target (GHS)', 'Rounded Share (GHS)', 'Created', 'Updated', 'Updated By', 'Pay To', 'Merchant ID', 'Mobile Number', 'Network'],
   'Payments': ['Payment ID', 'Levy ID', 'Index No.', 'Name', 'Amount (GHS)', 'Date Paid', 'Method', 'Reference', 'Notes',
-    'Recorded By', 'Recorded On', 'Edited By', 'Edited On', 'Status', 'Deleted By', 'Deleted On']
+    'Recorded By', 'Recorded On', 'Edited By', 'Edited On', 'Status', 'Deleted By', 'Deleted On', 'Paid Via']
 };
 const PAY_METHODS = ['MTN MoMo', 'Telecel Cash', 'Cash', 'Bank Transfer'];
+const PAY_VIA = ['Merchant ID', 'Mobile number']; // asked for mobile money only
+const NO_VIA = ['Cash', 'Bank Transfer'];
 const FIRST_LEVY = { title: 'Lecturer Hampers', target: 6500 }; // used once, when the Levies tab is empty
 const PROGRAMMES = ['MPhil', 'MSc'];
 const PIN_TRIES = 5, PIN_LOCK_SECS = 900;
@@ -376,10 +378,10 @@ function readPayments_(levyId) {
   const sh = tab_(T.PAYMENTS);
   const l = sh.getLastRow();
   if (l < 2) return [];
-  return sh.getRange(2, 1, l - 1, 16).getDisplayValues().map((r, i) => ({
+  return sh.getRange(2, 1, l - 1, 17).getDisplayValues().map((r, i) => ({
     id: String(r[0]).trim(), levy: String(r[1]).trim(), idx: String(r[2]).trim(), name: r[3], p: pesewas_(r[4]), date: r[5],
     method: r[6], ref: text_(r[7]), notes: text_(r[8]), by: r[9], on: r[10], editedBy: r[11], editedOn: r[12],
-    deleted: r[13] === 'Deleted', deletedBy: r[14], deletedOn: r[15], n: i
+    deleted: r[13] === 'Deleted', deletedBy: r[14], deletedOn: r[15], via: r[16], n: i
   })).filter(x => x.id && x.levy === levyId)
     .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.n - a.n); // newest first
 }
@@ -425,9 +427,9 @@ function contrib_() {
 function contribData_() {
   const c = contrib_();
   return Object.assign({}, c.head, {
-    rows: c.rows, methods: PAY_METHODS,
+    rows: c.rows, methods: PAY_METHODS, vias: PAY_VIA, noVia: NO_VIA,
     payments: c.all.map(x => ({
-      id: x.id, idx: x.idx, name: x.name, amount: x.p / 100, date: x.date, method: x.method, ref: x.ref, notes: x.notes, by: x.by, on: x.on,
+      id: x.id, idx: x.idx, name: x.name, amount: x.p / 100, date: x.date, method: x.method, via: x.via, ref: x.ref, notes: x.notes, by: x.by, on: x.on,
       editedBy: x.editedBy, editedOn: x.editedOn, deleted: x.deleted, deletedBy: x.deletedBy, deletedOn: x.deletedOn
     }))
   });
@@ -468,17 +470,20 @@ function savePayment_(d, who) {
   const date = String(d.date || '');
   if (!realDate_(date) || date > now_().slice(0, 10)) return { ok: false, error: 'pay_date_invalid' };
   if (PAY_METHODS.indexOf(d.method) < 0) return { ok: false, error: 'method_required' };
+  // A page opened before this field existed doesn't send it: keep what is there
+  const via = NO_VIA.indexOf(d.method) >= 0 ? '' : d.via === undefined ? (old ? old.via : '') : String(d.via);
+  if (d.via !== undefined && NO_VIA.indexOf(d.method) < 0 && PAY_VIA.indexOf(via) < 0) return { ok: false, error: 'via_required' };
   const ref = safe_(d.ref, 60), notes = safe_(d.notes, 200);
 
   const sh = tab_(T.PAYMENTS);
   const now = now_();
   const row = old ? findRowBy_(sh, 1, id) : sh.getLastRow() + 1;
-  sh.getRange(row, 1, 1, 16)
-    .setNumberFormats([['@', '@', '@', '@', '0.00', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@']])
+  sh.getRange(row, 1, 1, 17)
+    .setNumberFormats([['@', '@', '@', '@', '0.00', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@']])
     .setValues([[id, levy.id, idx, name, p / 100, date, d.method, ref, notes,
-      old ? old.by : (who || ''), old ? old.on : now, old ? (who || '') : '', old ? now : '', 'Active', '', '']]);
-  const say = x => ghs_(x.p) + ' · ' + x.date + ' · ' + x.method + (x.ref ? ' · ' + x.ref : '');
-  const next = { p: p, date: date, method: d.method, ref: text_(ref) };
+      old ? old.by : (who || ''), old ? old.on : now, old ? (who || '') : '', old ? now : '', 'Active', '', '', via]]);
+  const say = x => ghs_(x.p) + ' · ' + x.date + ' · ' + x.method + (x.via ? ' via ' + x.via : '') + (x.ref ? ' · ' + x.ref : '');
+  const next = { p: p, date: date, method: d.method, via: via, ref: text_(ref) };
   log_(now, old ? 'Payment edited' : 'Payment recorded', idx, name,
     (old ? (old.idx !== idx ? old.name + ' ' + old.idx + ' · ' : '') + say(old) + ' → ' : '') + say(next) + ' · by ' + (who || '?'));
   return { ok: true, contrib: contribData_() };
