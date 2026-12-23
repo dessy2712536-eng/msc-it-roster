@@ -615,7 +615,7 @@ function viewContributions(){
         <thead><tr>${["Date","Student","Amount","Method","Reference","Recorded by"].map(l=>`<th scope="col" style="cursor:default${l==="Amount"?";text-align:right":""}">${l}</th>`).join("")}</tr></thead>
         <tbody>${live.length?(kLogAll?live:live.slice(0,LOG_ROWS)).map(p=>`<tr>
           <td style="white-space:nowrap">${esc(C.day(p.date))}</td><td class="n">${esc(p.name)}</td><td class="num">${ghs(p.amount)}</td>
-          <td>${esc(p.method)}</td><td class="m">${esc(p.ref||"—")}</td><td>${esc(who(p.by))}</td></tr>`).join("")
+          <td>${esc(p.method)}${p.via?`<br><span class="sub2">${esc(p.via)}</span>`:""}</td><td class="m">${esc(p.ref||"—")}</td><td>${esc(who(p.by))}</td></tr>`).join("")
           :`<tr><td colspan="6" style="text-align:center;color:var(--label-3);padding:28px">No payments yet. Tap Record Payment to add the first one.</td></tr>`}</tbody></table></div>
       ${!kLogAll&&live.length>LOG_ROWS?`<div style="text-align:center"><button class="btn btn-plain" id="kall" type="button">Show All ${live.length}</button></div>`:""}
     </details>
@@ -663,7 +663,7 @@ const sheetFail=t=>{ $("#serrT").textContent=t; $("#serr").hidden=false; $("#ser
 /* Record a payment, or edit one (pay) */
 function sheetPayment({idx="", pay=null}){
   const c=D.contrib, id=pay?pay.id:payId();
-  let sel=pay?pay.idx:idx, warned="";
+  let sel=pay?pay.idx:idx, warned="", via=pay?pay.via:"";
   const row=i=>c.rows.find(r=>r.idx===i)||(pay&&pay.idx===i?{idx:i,name:pay.name,gone:true}:null);
   P.openSheet({
     title:pay?"Edit Payment":"Record Payment",
@@ -677,6 +677,7 @@ function sheetPayment({idx="", pay=null}){
         </div>
         <div class="field"><label for="pMeth">Payment method</label><select id="pMeth" class="input">${c.methods.map(m=>`<option ${pay&&pay.method===m?"selected":""}>${esc(m)}</option>`).join("")}</select></div>
         <div class="field"><label for="pRef">Reference / transaction ID</label><input id="pRef" class="input mono" autocomplete="off" maxlength="60" value="${esc(pay?pay.ref:"")}"></div>
+        <div class="field" id="pViaF"><label id="pViaL">Paid via</label><div class="seg" id="pVia" role="group" aria-labelledby="pViaL">${c.vias.map(v=>`<button type="button" data-v="${esc(v)}" aria-pressed="${v===via}">${esc(v)}</button>`).join("")}</div></div>
         <div class="field"><label for="pNote">Notes (optional, only admins see these)</label><input id="pNote" class="input" autocomplete="off" maxlength="200" placeholder="e.g. Paid via sister's MoMo" value="${esc(pay?pay.notes:"")}"></div>
         <div class="field"><label>Recorded by</label><div class="input" style="background:var(--fill)">${esc(who(pay?pay.by:(D.me||EMAIL)))}</div></div>
         ${sheetErr}
@@ -703,6 +704,11 @@ function sheetPayment({idx="", pay=null}){
         list(); if(focus) $("#pStu").focus();
       };
       drawWho(); if(sel) $("#pAmt").focus({preventScroll:true}); else $("#pStu").focus({preventScroll:true});
+      // Cash and bank transfers don't go through the merchant ID or the mobile number
+      const needsVia=()=>!c.noVia.includes($("#pMeth").value);
+      const drawVia=()=>{ $("#pViaF").hidden=!needsVia(); };
+      $("#pMeth").addEventListener("change",drawVia); drawVia();
+      $("#pVia").onclick=e=>{ const b=e.target.closest("[data-v]"); if(!b) return; via=b.dataset.v; $("#serr").hidden=true; sc.querySelectorAll("#pVia [data-v]").forEach(x=>x.setAttribute("aria-pressed",x===b)); };
       $("#fp").addEventListener("input",()=>{ $("#serr").hidden=true; });
       $("#fp").addEventListener("submit", async e=>{
         e.preventDefault();
@@ -710,6 +716,7 @@ function sheetPayment({idx="", pay=null}){
         if(!sel) return sheetFail(P.MSG.student_required);
         if(!/^\d{1,7}(\.\d{1,2})?$/.test(amount)||!+amount) return sheetFail(P.MSG.amount_invalid);
         if(!date||date>P.today()) return sheetFail(P.MSG.pay_date_invalid);
+        if(needsVia()&&!via) return sheetFail(P.MSG.via_required);
         // Worth a second look, but both can be right (one transfer can cover two students), so saving again goes ahead
         const same=ref&&c.payments.find(p=>!p.deleted&&p.id!==id&&(p.ref||"").toLowerCase()===ref.toLowerCase());
         const warn=same?`Reference ${ref} is already on ${same.name}'s payment of ${ghs(same.amount)}. If that's right, tap ${pay?"Save Changes":"Save Payment"} again.`
@@ -717,7 +724,7 @@ function sheetPayment({idx="", pay=null}){
         if(warn&&warned!==warn){ warned=warn; return sheetFail(warn); }
         const btn=$("#send"); P.busy(btn,true,"Saving");
         try{
-          const r=await api({action:"savePayment", id, isNew:!pay, levyId:c.levyId, idx:sel, amount, date, method, ref, notes});
+          const r=await api({action:"savePayment", id, isNew:!pay, levyId:c.levyId, idx:sel, amount, date, method, via:needsVia()?via:"", ref, notes});
           const n=row(sel).name; P.closeSheet(true); refreshContrib(r);
           if(pay) sheetHistory(sel);
           P.toast(pay?"Payment updated":`${ghs(+amount)} recorded for ${n}`);
@@ -744,7 +751,7 @@ function sheetHistory(idx){
       <div class="group">${L.length?L.map(p=>`
         <div class="row pay ${p.deleted?"gone":""}">
           <div class="hstack" style="justify-content:space-between"><span class="amt">${ghs(p.amount)}</span><span class="sub">${esc(C.day(p.date))}</span></div>
-          <div class="meta">${esc(p.method)}${p.ref?` · <span class="mono">${esc(p.ref)}</span>`:""}${p.notes?` · ${esc(p.notes)}`:""}</div>
+          <div class="meta">${esc(p.method)}${p.via?` · ${esc(p.via)}`:""}${p.ref?` · <span class="mono">${esc(p.ref)}</span>`:""}${p.notes?` · ${esc(p.notes)}`:""}</div>
           <div class="meta" style="text-decoration:none">Recorded ${esc(p.on)} by ${esc(who(p.by))}${p.editedOn?`<br>Edited ${esc(p.editedOn)} by ${esc(who(p.editedBy))}`:""}${p.deleted?`<br>Deleted ${esc(p.deletedOn)} by ${esc(who(p.deletedBy))}`:""}</div>
           ${p.deleted?"":`<div class="hstack" style="margin-top:8px;gap:var(--s2)"><button class="btn btn-gray btn-sm" type="button" data-edit="${esc(p.id)}">Edit</button><button class="btn btn-danger btn-sm" type="button" data-del="${esc(p.id)}">Delete</button></div>`}
         </div>`).join(""):`<div class="row" style="justify-content:center;color:var(--label-3);padding:28px">No payments recorded yet.</div>`}</div>`,

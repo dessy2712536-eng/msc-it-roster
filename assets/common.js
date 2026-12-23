@@ -47,6 +47,7 @@
     amount_invalid:"Enter the amount paid in GHS, for example 50 or 57.50.",
     pay_date_invalid:"Pick the date of the payment. It can't be in the future.",
     method_required:"Choose how the payment was made.",
+    via_required:"Choose whether they paid with the merchant ID or the mobile number.",
     levy_title_required:"Enter a name for this levy.",
     target_invalid:"Enter the target in GHS, for example 6500.",
     share_invalid:"Enter the amount per student in GHS, for example 200, or leave it blank.",
