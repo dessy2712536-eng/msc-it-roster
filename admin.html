@@ -600,6 +600,7 @@ function viewContributions(){
     </div>
     ${C.summary(c)}
     ${c.offList?`<p class="section-f">Total collected includes ${ghs(c.offList)} from people no longer on the class list. Those payments are in the log below but not in the table.</p>`:""}
+    ${C.howToPay(c)}
     <div class="hstack" style="margin-top:var(--s5)">
       <label class="search">${searchIcon}<input id="kq" type="search" placeholder="Search name, index or reference" value="${esc(kQ)}" aria-label="Search contributions"></label>
       <div class="seg" role="radiogroup" aria-label="Payment status">${["All",...C.STATUSES].map(f=>`<button type="button" class="kf" data-f="${f}" aria-pressed="${f===kFilter}">${f} ${f==="All"?c.rows.length:C.count(c,f)}</button>`).join("")}</div>
@@ -775,6 +776,9 @@ function sheetLevy(){
         <div class="field"><label for="lTarget">Total target (GHS)</label><input id="lTarget" class="input" inputmode="decimal" autocomplete="off" maxlength="12" value="${c.target.toFixed(2)}"></div>
         <div class="field"><label for="lShare">Amount each student pays (GHS, optional)</label><input id="lShare" class="input" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Leave blank to split the target equally" value="${c.rounded?c.rounded.toFixed(2):""}">
           <span class="hint" id="lHint" aria-live="polite"></span></div>
+        <div class="field"><label for="lPayTo">Pay to: merchant name (optional, students see this)</label><input id="lPayTo" class="input" maxlength="80" autocomplete="off" value="${esc(c.payTo)}"></div>
+        <div class="field"><label for="lPayId">Merchant ID (optional)</label><input id="lPayId" class="input mono" maxlength="40" autocomplete="off" value="${esc(c.payId)}"></div>
+        <div class="field"><label for="lPayPhone">Mobile number (optional)</label><input id="lPayPhone" class="input mono" inputmode="tel" maxlength="20" autocomplete="off" value="${esc(c.payPhone)}"></div>
         ${sheetErr}
         <button class="btn btn-filled" id="send" type="submit">Save</button>
       </form>`,
@@ -803,7 +807,7 @@ function sheetLevy(){
         if(fresh&&!armed){ armed=true; return sheetFail(`Everyone will start at GHS 0.00 for ${title}. The ${c.title} payments stay in the Google Sheet but leave this page, so download the statement first. Tap Start New Levy again to go ahead.`); }
         const btn=$("#send"); P.busy(btn,true,"Saving");
         try{
-          const r=await api({action:"setLevy", levyId:c.levyId, title, target:num("#lTarget"), rounded:rounded?num("#lShare"):"", startNew:fresh});
+          const r=await api({action:"setLevy", levyId:c.levyId, title, target:num("#lTarget"), rounded:rounded?num("#lShare"):"", payTo:$("#lPayTo").value.trim(), payId:$("#lPayId").value.trim(), payPhone:$("#lPayPhone").value.trim(), startNew:fresh});
           P.closeSheet(true); refreshContrib(r); P.toast(fresh?`${title} started`:"Settings saved");
         }catch(err){ if(!document.body.contains(btn)) return; sheetFail(P.errText(err)); P.busy(btn,false); }
       });

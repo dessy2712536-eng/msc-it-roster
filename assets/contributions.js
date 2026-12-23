@@ -26,6 +26,19 @@
     </div>`;
   }
 
+  /* Where to send the money. It comes from the Levies tab after sign-in, so it is never in this public code. */
+  function howToPay(c){
+    if(!c.payTo&&!c.payId&&!c.payPhone) return "";
+    return `<h2 class="section-h">How to pay</h2>
+    <div class="group">
+      <div class="row"><span class="grow">Amount</span><span class="val">${ghs(c.share)}</span></div>
+      ${c.payTo?`<div class="row"><span class="grow">Merchant name</span><span class="val" style="color:var(--label);overflow-wrap:anywhere">${esc(c.payTo)}</span></div>`:""}
+      ${c.payId?`<div class="row"><span class="grow">Merchant ID</span><span class="val mono" style="color:var(--label);font-weight:600">${esc(c.payId)}</span></div>`:""}
+      ${c.payPhone?`<div class="row"><span class="grow">Mobile number</span><span class="val mono" style="color:var(--label);font-weight:600">${esc(c.payPhone)}</span></div>`:""}
+    </div>
+    <p class="section-f">Check that the merchant name matches before you confirm the payment.</p>`;
+  }
+
   /* Excel statement for sharing with the class: no index numbers or notes (see classContrib_ in Code.gs) */
   function excel(c, me){
     const live=c.payments.filter(p=>!p.deleted), rows=byName(c.rows);
@@ -63,5 +76,5 @@
   const byName = rows => rows.slice().sort((a,b)=>a.name.localeCompare(b.name,"en",{sensitivity:"base"}));
   const fileName = c => `${c.title.replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"")||"Levy"}-Contributions-${today()}`;
 
-  window.Contributions = {ghs, pill, pct, day, count, STATUSES, summary, excel, total, byName, fileName};
+  window.Contributions = {ghs, pill, pct, day, count, STATUSES, summary, howToPay, excel, total, byName, fileName};
 })();
