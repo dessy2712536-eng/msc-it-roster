@@ -593,7 +593,7 @@ function viewContributions(){
       <h1 class="large-title">Contributions</h1>
       <div class="hstack">
         <button class="btn btn-gray btn-sm" id="kset" type="button">Settings</button>
-        <button class="btn btn-tinted btn-sm" id="kpdf" type="button">Print / PDF</button>
+        <button class="btn btn-tinted btn-sm" id="kpdf" type="button">Print / Download</button>
         <button class="btn btn-tinted btn-sm" id="kxls" type="button">Download Excel</button>
         <button class="btn btn-filled btn-sm" id="kadd" type="button">＋ Record Payment</button>
       </div>
@@ -654,27 +654,27 @@ function refreshContrib(r){ D.contrib=r.contrib; const y=scrollY; viewContributi
 const sheetErr=`<div id="serr" class="banner err" hidden role="alert"><span class="ic">!</span><span id="serrT"></span></div>`;
 const sheetFail=t=>{ $("#serrT").textContent=t; $("#serr").hidden=false; $("#serr").scrollIntoView({block:"nearest"}); };
 
-/* Pick which list to print: paid, not paid, or the full statement */
+/* Pick which list to print or share: paid, not paid, or the full statement */
 function sheetPrint(){
   if(!window.RegisterPDF||!RegisterPDF.ready()) return P.toast("PDF tools couldn't load. Check your connection and refresh.");
   const c=D.contrib, paid=C.paidRows(c).length, owing=C.owingRows(c).length, part=C.count(c,"Partial"), n=x=>`${x} student${x===1?"":"s"}`;
-  const opt=(k,t,s,off)=>`<button class="row" type="button" data-p="${k}" ${off?"disabled":""}><span class="grow">${t}<span class="sub" style="display:block;font-size:13px">${s}</span></span></button>`;
+  const opt=(k,t,s,kinds)=>`<div class="row"><span class="grow">${t}<span class="sub" style="display:block;font-size:13px">${s}</span></span>${kinds.map(f=>`<button class="btn btn-tinted btn-sm" type="button" data-p="${k}" data-as="${f}" aria-label="${t}, ${f}">${f}</button>`).join("")}</div>`;
   P.openSheet({
-    title:"Print / PDF",
+    title:"Print or Download",
     left:`<button class="btn btn-plain" data-close type="button">Cancel</button>`,
     body:`
       <div class="group">
-        ${opt("paid","Paid only",paid?n(paid):"No one has paid in full yet",!paid)}
-        ${opt("owing","Not paid only",owing?`${n(owing)}${part?`, including ${part} who paid part`:""}`:"Everyone has paid",!owing)}
-        ${opt("all","Full statement","Everyone, with totals and transactions")}
+        ${opt("paid","Paid only",paid?n(paid):"No one has paid in full yet",paid?["PDF","JPG"]:[])}
+        ${opt("owing","Not paid only",owing?`${n(owing)}${part?`, including ${part} who paid part`:""}`:"Everyone has paid",owing?["PDF","JPG"]:[])}
+        ${opt("all","Full statement","Everyone, with totals and transactions",["PDF"])}
       </div>
-      <p class="section-f">Downloads a PDF. Open it to print or share it.</p>`,
+      <p class="section-f">PDF is best for printing. JPG is a picture you can send on WhatsApp.</p>`,
     onMount(sc){
       sc.querySelectorAll("[data-p]").forEach(b=>b.onclick=async ()=>{
-        const k=b.dataset.p, me=who(D.me||EMAIL);
+        const k=b.dataset.p, as=b.dataset.as, o={c, owing:k==="owing", me:who(D.me||EMAIL)};
         sc.querySelectorAll("[data-p]").forEach(x=>x.disabled=true);
-        try{ await (k==="all"?RegisterPDF.contributions({c, me}):RegisterPDF.contributionList({c, owing:k==="owing", me})); P.toast("PDF downloaded"); }
-        catch(e){ P.toast("Couldn't create the PDF."); }
+        try{ await (k==="all"?RegisterPDF.contributions(o):as==="JPG"?RegisterPDF.contributionImage(o):RegisterPDF.contributionList(o)); P.toast(`${as} downloaded`); }
+        catch(e){ P.toast(`Couldn't create the ${as}.`); }
         if(document.body.contains(sc)) P.closeSheet();
       });
     }
