@@ -202,31 +202,74 @@
   }
 
   /* One list on its own: students who have paid in full, or (owing) those who still have something to pay.
-     Like the statement, no index numbers. */
-  async function contributionList({c, owing, me}){
+     Like the statement, no index numbers. The PDF and the JPG below are both drawn from this. */
+  function listData(c, owing){
     const C=window.Contributions, {ghs}=C, amt=n=>ghs(n).slice(4);
-    const L=await logo();
-    const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
-    const rows=owing?C.owingRows(c):C.paidRows(c), part=C.count(c,"Partial");
-    let y=letterhead(doc,L,`${c.title} · ${owing?"Not Yet Paid":"Paid"}`);
-    y=details(doc,y,[
-      ["Students listed",`${rows.length} of ${c.students}`],["As at",`${C.day(c.updated)}, ${c.updated.slice(11,16)}`],
-      ["Per student",ghs(c.share)],owing?["Still to pay",ghs(C.total(rows,"balance"))]:["Total paid",ghs(C.total(rows,"paid"))],
-      ...(owing&&part?[["Part-paid",`${part} student${part===1?"":"s"}`]]:[])
-    ]);
-    const money={cellWidth:32,halign:"right"};
-    doc.autoTable({...tableStyle, startY:y+2,
-      head:[owing?["No.","Student","Paid so far (GHS)","Balance (GHS)","Status"]:["No.","Student","Paid (GHS)","Last payment"]],
+    const rows=owing?C.owingRows(c):C.paidRows(c), part=C.count(c,"Partial"), sum=k=>amt(C.total(rows,k));
+    return {
+      title:`${c.title} · ${owing?"Not Yet Paid":"Paid"}`,
+      pairs:[
+        ["Students listed",`${rows.length} of ${c.students}`],["As at",`${C.day(c.updated)}, ${c.updated.slice(11,16)}`],
+        ["Per student",ghs(c.share)],owing?["Still to pay",ghs(C.total(rows,"balance"))]:["Total paid",ghs(C.total(rows,"paid"))],
+        ...(owing&&part?[["Part-paid",`${part} student${part===1?"":"s"}`]]:[])
+      ],
+      head:owing?["No.","Student","Paid so far (GHS)","Balance (GHS)","Status"]:["No.","Student","Paid (GHS)","Last payment"],
       body:rows.map((r,i)=>owing?[i+1,r.name,amt(r.paid),amt(r.balance),r.status]:[i+1,r.name,amt(r.paid),C.day(r.lastDate)]),
-      foot:[owing?["","Total",amt(C.total(rows,"paid")),amt(C.total(rows,"balance")),""]:["","Total",amt(C.total(rows,"paid")),""]], showFoot:"lastPage",
+      foot:owing?["","Total",sum("paid"),sum("balance"),""]:["","Total",sum("paid"),""],
+      file:C.fileName(c).replace("-Contributions-",owing?"-Not-Paid-":"-Paid-")
+    };
+  }
+  const statusTone = s => s==="Partial"?COLOR.Excused:COLOR.Absent;
+  async function contributionList({c, owing, me}){
+    const L=await logo(), T=listData(c,owing);
+    const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
+    const y=details(doc,letterhead(doc,L,T.title),T.pairs);
+    const money={cellWidth:32,halign:"right"};
+    doc.autoTable({...tableStyle, startY:y+2, head:[T.head], body:T.body, foot:[T.foot], showFoot:"lastPage",
       footStyles:{fillColor:[235,240,248],textColor:INK,fontStyle:"bold"},
       columnStyles:{0:{cellWidth:11,halign:"right"},2:money,3:owing?money:{cellWidth:32},4:{cellWidth:22,fontStyle:"bold"}},
       didParseCell:d=>{ if(d.section!=="body"&&(d.column.index===2||owing&&d.column.index===3)) d.cell.styles.halign="right";
-        if(d.section==="body"&&d.column.index===4) d.cell.styles.textColor=d.cell.raw==="Partial"?COLOR.Excused:COLOR.Absent; }
+        if(d.section==="body"&&d.column.index===4) d.cell.styles.textColor=statusTone(d.cell.raw); }
     });
     footers(doc, me);
-    doc.save(`${C.fileName(c).replace("-Contributions-",owing?"-Not-Paid-":"-Paid-")}.pdf`);
+    doc.save(`${T.file}.pdf`);
   }
 
-  window.RegisterPDF={ready, classRegister, fullRegister, thesisList, chapterList, contributions, contributionList};
+  /* The same list as one picture, however long, so it can go straight into a WhatsApp chat */
+  async function contributionImage({c, owing, me}){
+    const L=await logo(), T=listData(c,owing);
+    const W=1240, M=56, ROW=46, rgb=a=>`rgb(${a.join(",")})`;
+    const pairRows=Math.ceil(T.pairs.length/2), top=258+pairRows*36+20, H=top+ROW*(T.body.length+2)+70;
+    const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+    const g=cv.getContext("2d");
+    // maxWidth squeezes a very long name instead of letting it run into the next column
+    const text=(t,x,y,{size=22,bold=false,color=INK,align="left",max}={})=>{ g.font=`${bold?"700 ":""}${size}px Inter, Helvetica, Arial, sans-serif`; g.fillStyle=typeof color==="string"?color:rgb(color); g.textAlign=align; g.fillText(String(t),x,y,max); };
+    const box=(x,y,w,h,color)=>{ g.fillStyle=rgb(color); g.fillRect(x,y,w,h); };
+    g.textBaseline="alphabetic"; box(0,0,W,H,[255,255,255]);
+    if(L){ const i=new Image(); i.src=L; await i.decode(); g.drawImage(i,M,36,112,112); }
+    text(ORG,M+136,72,{size:29,bold:true,max:W-2*M-136});
+    text(SCHOOL,M+136,104,{size:20,color:GREY,max:W-2*M-136});
+    text(`${PROG} · ${(window.TIMETABLE||{}).semester||""}`,M+136,136,{size:20,bold:true,color:BLUE,max:W-2*M-136});
+    box(M,166,W-2*M,4,BLUE);
+    text(T.title,M,224,{size:36,bold:true,max:W-2*M});
+    T.pairs.forEach(([k,v],i)=>{ const x=i%2?W/2+10:M, y=272+Math.floor(i/2)*36; text(k.toUpperCase(),x,y,{size:17,bold:true,color:GREY}); text(v,x+190,y,{size:22}); });
+    // left edge and width of each column
+    const inner=W-2*M, widths=owing?[70,0,210,190,130]:[70,0,210,200];
+    widths[1]=inner-widths.reduce((a,b)=>a+b,0);
+    const right=i=>i===0||i===2||(owing&&i===3);
+    const line=(cells,y,opt)=>{ let x=M; cells.forEach((t,i)=>{ const o=opt(i); text(t,right(i)?x+widths[i]-14:x+14,y+31,{...o,align:right(i)?"right":"left",max:widths[i]-24}); x+=widths[i]; }); };
+    let y=top;
+    box(M,y,inner,ROW,BLUE); line(T.head,y,()=>({size:20,bold:true,color:"#fff"})); y+=ROW;
+    T.body.forEach((r,n)=>{
+      if(n%2) box(M,y,inner,ROW,[247,247,250]);
+      line(r,y,i=>({bold:i===4,color:i===4?statusTone(r[4]):INK})); y+=ROW; box(M,y-1,inner,1,LINE);
+    });
+    box(M,y,inner,ROW,[235,240,248]); line(T.foot,y,()=>({bold:true})); y+=ROW;
+    text(`Generated${me?` by ${me}`:""} · GCTU MPhil/MSc IT Class Portal`,M,y+40,{size:17,color:GREY});
+    const blob=await new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error("no image")),"image/jpeg",.92));
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`${T.file}.jpg`;
+    document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
+  }
+
+  window.RegisterPDF={ready, classRegister, fullRegister, thesisList, chapterList, contributions, contributionList, contributionImage};
 })();
