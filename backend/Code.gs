@@ -57,7 +57,7 @@ const HEAD = {
   'PINs': ['Index No.', 'PIN Hash', 'Salt', 'Set On'],
   'Supervisors': ['Index No.', 'Name', 'Supervisor', 'Co-Supervisor'],
   'Chapters': ['Index No.', 'Name', 'Course', 'Textbook', 'Chapter No.', 'Topic'],
-  'Levies': ['Levy ID', 'Title', 'Target (GHS)', 'Rounded Share (GHS)', 'Created', 'Updated', 'Updated By', 'Pay To', 'Merchant ID', 'Mobile Number'],
+  'Levies': ['Levy ID', 'Title', 'Target (GHS)', 'Rounded Share (GHS)', 'Created', 'Updated', 'Updated By', 'Pay To', 'Merchant ID', 'Mobile Number', 'Network'],
   'Payments': ['Payment ID', 'Levy ID', 'Index No.', 'Name', 'Amount (GHS)', 'Date Paid', 'Method', 'Reference', 'Notes',
     'Recorded By', 'Recorded On', 'Edited By', 'Edited On', 'Status', 'Deleted By', 'Deleted On']
 };
@@ -337,14 +337,14 @@ function realDate_(s) {
 /* The last row of the Levies tab is the levy being collected now */
 function levy_() {
   const sh = tab_(T.LEVIES);
-  if (sh.getLastRow() < 2) writeLevy_(2, ['L1', FIRST_LEVY.title, FIRST_LEVY.target, '', now_(), now_(), '', '', '', '']);
+  if (sh.getLastRow() < 2) writeLevy_(2, ['L1', FIRST_LEVY.title, FIRST_LEVY.target, '', now_(), now_(), '', '', '', '', '']);
   const row = sh.getLastRow();
-  const v = sh.getRange(row, 1, 1, 10).getDisplayValues()[0];
-  return { row: row, id: String(v[0]).trim(), title: text_(v[1]), target: pesewas_(v[2]), rounded: pesewas_(v[3]), created: v[4], payTo: text_(v[7]), payId: text_(v[8]), payPhone: text_(v[9]) };
+  const v = sh.getRange(row, 1, 1, 11).getDisplayValues()[0];
+  return { row: row, id: String(v[0]).trim(), title: text_(v[1]), target: pesewas_(v[2]), rounded: pesewas_(v[3]), created: v[4], payTo: text_(v[7]), payId: text_(v[8]), payPhone: text_(v[9]), payNet: text_(v[10]) };
 }
 function writeLevy_(row, values) {
   const sh = tab_(T.LEVIES);
-  sh.getRange(row, 1, 1, 10).setNumberFormats([['@', '@', '0.00', '0.00', '@', '@', '@', '@', '@', '@']]).setValues([values]);
+  sh.getRange(row, 1, 1, 11).setNumberFormats([['@', '@', '0.00', '0.00', '@', '@', '@', '@', '@', '@', '@']]).setValues([values]);
 }
 /* Change the current levy, or (startNew) begin another one. Earlier payments stay on the Payments tab under their own levy. */
 function setLevy_(d, who) {
@@ -361,13 +361,14 @@ function setLevy_(d, who) {
   const payTo = d.payTo === undefined ? safe_(cur.payTo, 80) : safe_(d.payTo, 80);
   const payId = d.payId === undefined ? safe_(cur.payId, 40) : safe_(d.payId, 40);
   const payPhone = d.payPhone === undefined ? safe_(cur.payPhone, 20) : safe_(d.payPhone, 20);
+  const payNet = d.payNet === undefined ? safe_(cur.payNet, 40) : safe_(d.payNet, 40);
   const now = now_();
   const fresh = d.startNew === true;
   writeLevy_(fresh ? cur.row + 1 : cur.row,
-    [fresh ? 'L' + new Date().getTime() : cur.id, title, target / 100, rounded ? rounded / 100 : '', fresh ? now : cur.created, now, who || '', payTo, payId, payPhone]);
-  const say = (t, g, r, to, id, ph) => t + ' · target ' + ghs_(g) + ' · share ' + (r ? ghs_(r) : 'automatic') + ' · pay to ' + ([to, id, ph].filter(String).join(' ') || '—');
+    [fresh ? 'L' + new Date().getTime() : cur.id, title, target / 100, rounded ? rounded / 100 : '', fresh ? now : cur.created, now, who || '', payTo, payId, payPhone, payNet]);
+  const say = (t, g, r, to, id, ph, net) => t + ' · target ' + ghs_(g) + ' · share ' + (r ? ghs_(r) : 'automatic') + ' · pay to ' + ([to, id, ph, net].filter(String).join(' ') || '—');
   log_(now, fresh ? 'Levy started' : 'Levy settings changed', '', '',
-    (fresh ? '' : say(cur.title, cur.target, cur.rounded, cur.payTo, cur.payId, cur.payPhone) + ' → ') + say(text_(title), target, rounded, text_(payTo), text_(payId), text_(payPhone)) + ' · by ' + (who || '?'));
+    (fresh ? '' : say(cur.title, cur.target, cur.rounded, cur.payTo, cur.payId, cur.payPhone, cur.payNet) + ' → ') + say(text_(title), target, rounded, text_(payTo), text_(payId), text_(payPhone), text_(payNet)) + ' · by ' + (who || '?'));
   return { ok: true, contrib: contribData_() };
 }
 
@@ -412,7 +413,7 @@ function contrib_() {
   return {
     rows: rows, all: all, live: live,
     head: {
-      levyId: levy.id, title: levy.title, payTo: levy.payTo, payId: levy.payId, payPhone: levy.payPhone, target: levy.target / 100, rounded: levy.rounded / 100, autoShare: auto / 100, share: share / 100,
+      levyId: levy.id, title: levy.title, payTo: levy.payTo, payId: levy.payId, payPhone: levy.payPhone, payNet: levy.payNet, target: levy.target / 100, rounded: levy.rounded / 100, autoShare: auto / 100, share: share / 100,
       students: roster.length, collected: collected / 100, balance: (levy.target - collected) / 100, // below zero = surplus
       pct: levy.target ? Math.floor(collected / levy.target * 1000) / 10 : 0,
       offList: (collected - listed) / 100, // paid under an index number that is no longer on the Master List

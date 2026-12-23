@@ -32,6 +32,7 @@
     return `<h2 class="section-h">How to pay</h2>
     <div class="group">
       <div class="row"><span class="grow">Amount</span><span class="val">${ghs(c.share)}</span></div>
+      ${c.payNet?`<div class="row"><span class="grow">Pay with</span><span class="val" style="color:var(--label)">${esc(c.payNet)}</span></div>`:""}
       ${c.payTo?`<div class="row"><span class="grow">Merchant name</span><span class="val" style="color:var(--label);overflow-wrap:anywhere">${esc(c.payTo)}</span></div>`:""}
       ${c.payId?`<div class="row"><span class="grow">Merchant ID</span><span class="val mono" style="color:var(--label);font-weight:600">${esc(c.payId)}</span></div>`:""}
       ${c.payPhone?`<div class="row"><span class="grow">Mobile number</span><span class="val mono" style="color:var(--label);font-weight:600">${esc(c.payPhone)}</span></div>`:""}
