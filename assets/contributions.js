@@ -7,8 +7,9 @@
   const pct = c => `${Number(c.pct).toLocaleString("en-GB",{maximumFractionDigits:1})}%`;
   const STATUSES = ["Paid","Partial","Unpaid"];
   const count = (c,s) => c.rows.filter(r=>r.status===s).length;
-  /* The two lists that can be printed on their own. Someone who paid part still owes, so they are on the second one. */
-  const paidRows = c => byName(c.rows.filter(r=>r.status==="Paid"));
+  /* The two lists that can be printed on their own. Someone who paid part is on both: on the paid list with only
+     the amount they sent, and on the other with their balance. */
+  const paidRows = c => byName(c.rows.filter(r=>r.paid>0));
   const owingRows = c => byName(c.rows.filter(r=>r.status!=="Paid"));
   /* "2026-12-22" → "22 Dec 2026" */
   const day = iso => iso ? fmtDate(iso,true).replace(/^\w+, /,"") : "";

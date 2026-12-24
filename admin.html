@@ -664,8 +664,8 @@ function sheetPrint(){
     left:`<button class="btn btn-plain" data-close type="button">Cancel</button>`,
     body:`
       <div class="group">
-        ${opt("paid","Paid only",paid?n(paid):"No one has paid in full yet",paid?["PDF","JPG"]:[])}
-        ${opt("owing","Not paid only",owing?`${n(owing)}${part?`, including ${part} who paid part`:""}`:"Everyone has paid",owing?["PDF","JPG"]:[])}
+        ${opt("paid","Paid only",paid?`${n(paid)} who sent money, with the amount`:"No one has paid yet",paid?["PDF","JPG"]:[])}
+        ${opt("owing","Not paid only",owing?`${n(owing)}${part?`, including ${part} who paid part, with balances`:""}`:"Everyone has paid",owing?["PDF","JPG"]:[])}
         ${opt("all","Full statement","Everyone, with totals and transactions",["PDF"])}
       </div>
       <p class="section-f">PDF is best for printing. JPG is a picture you can send on WhatsApp.</p>`,
