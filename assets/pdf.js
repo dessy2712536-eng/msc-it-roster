@@ -201,7 +201,8 @@
     doc.save(`${C.fileName(c)}.pdf`);
   }
 
-  /* One list on its own: students who have paid in full, or (owing) those who still have something to pay.
+  /* One list on its own: everyone who has sent money, or (owing) those who still have something to pay.
+     The paid list never mentions the share or a balance, so part payments aren't singled out.
      Like the statement, no index numbers. The PDF and the JPG below are both drawn from this. */
   function listData(c, owing){
     const C=window.Contributions, {ghs}=C, amt=n=>ghs(n).slice(4);
@@ -210,7 +211,7 @@
       title:`${c.title} · ${owing?"Not Yet Paid":"Paid"}`,
       pairs:[
         ["Students listed",`${rows.length} of ${c.students}`],["As at",`${C.day(c.updated)}, ${c.updated.slice(11,16)}`],
-        ["Per student",ghs(c.share)],owing?["Still to pay",ghs(C.total(rows,"balance"))]:["Total paid",ghs(C.total(rows,"paid"))],
+        ...(owing?[["Per student",ghs(c.share)],["Still to pay",ghs(C.total(rows,"balance"))]]:[["Total paid",ghs(C.total(rows,"paid"))]]),
         ...(owing&&part?[["Part-paid",`${part} student${part===1?"":"s"}`]]:[])
       ],
       head:owing?["No.","Student","Paid so far (GHS)","Balance (GHS)","Status"]:["No.","Student","Paid (GHS)","Last payment"],
