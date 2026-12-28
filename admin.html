@@ -600,6 +600,7 @@ function viewContributions(){
     </div>
     ${C.summary(c)}
     ${c.offList?`<p class="section-f">Total collected includes ${ghs(c.offList)} from people no longer on the class list. Those payments are in the log below but not in the table.</p>`:""}
+    ${expensesHtml(c)}
     ${C.howToPay(c)}
     <div class="hstack" style="margin-top:var(--s5)">
       <label class="search">${searchIcon}<input id="kq" type="search" placeholder="Search name, index or reference" value="${esc(kQ)}" aria-label="Search contributions"></label>
@@ -642,6 +643,17 @@ function viewContributions(){
   if($("#kall")) $("#kall").onclick=()=>{ kLogAll=true; const y=scrollY; viewContributions(); scrollTo(0,y); };
   $("#kadd").onclick=()=>sheetPayment({});
   $("#kset").onclick=sheetLevy;
+  if(c.expenses){
+    $("#xadd").onclick=()=>sheetExpense({});
+    app.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>sheetExpense({ex:c.expenses.find(x=>x.id===b.dataset.x)}));
+    app.querySelectorAll("[data-xs]").forEach(b=>b.onclick=async ()=>{
+      if(!window.RegisterPDF||!RegisterPDF.ready()) return P.toast("PDF tools couldn't load. Check your connection and refresh.");
+      const as=b.dataset.xs, o={c, kind:"expenses", me:who(D.me||EMAIL)}; P.busy(b,true,"Preparing");
+      try{ await (as==="JPG"?RegisterPDF.contributionImage(o):RegisterPDF.contributionList(o)); P.toast(`${as} downloaded`); }
+      catch(e){ P.toast(`Couldn't create the ${as}.`); }
+      P.busy(b,false);
+    });
+  }
   $("#kpdf").onclick=sheetPrint;
   $("#kxls").onclick=()=>{
     if(!window.XLSX) return P.toast("Excel export couldn't load. Check your connection.");
@@ -653,6 +665,66 @@ function viewContributions(){
 function refreshContrib(r){ D.contrib=r.contrib; const y=scrollY; viewContributions(); scrollTo(0,y); }
 const sheetErr=`<div id="serr" class="banner err" hidden role="alert"><span class="ic">!</span><span id="serrT"></span></div>`;
 const sheetFail=t=>{ $("#serrT").textContent=t; $("#serr").hidden=false; $("#serr").scrollIntoView({block:"nearest"}); };
+
+/* What the money was spent on, taken off what has been collected */
+function expensesHtml(c){
+  if(!c.expenses) return ""; // the website can go live a little before the Apps Script does
+  const E=c.expenses, over=c.cashLeft<0;
+  return `<h2 class="section-h">Expenses</h2>
+    <div class="group">
+      ${E.map(x=>`<div class="row"><div class="grow" style="min-width:0"><div style="overflow-wrap:anywhere">${esc(x.what)}</div><div class="sub" style="font-size:13px">${esc(C.day(x.date))}</div></div><span style="font-variant-numeric:tabular-nums;white-space:nowrap">${ghs(x.amount)}</span><button class="btn btn-gray btn-sm" type="button" data-x="${esc(x.id)}" aria-label="Edit ${esc(x.what)}">Edit</button></div>`).join("")}
+      ${E.length?`<div class="row"><span class="grow">Money collected</span><span class="val">${ghs(c.collected)}</span></div>
+      <div class="row"><span class="grow">Total expenses</span><span class="val">− ${ghs(c.spent)}</span></div>
+      <div class="row" style="font-weight:600"><span class="grow">${over?"Overspent by":"Money left after expenses"}</span><span style="color:var(${over?"--absent":"--present"})">${ghs(Math.abs(c.cashLeft))}</span></div>`
+      :`<div class="row" style="color:var(--label-3)">Add what the money was spent on, such as deliveries. It is taken off the money collected.</div>`}
+    </div>
+    <div class="hstack" style="margin-top:var(--s3)"><button class="btn btn-filled btn-sm" id="xadd" type="button">＋ Add Expense</button>${E.length?["JPG","PDF"].map(f=>`<button class="btn btn-tinted btn-sm" type="button" data-xs="${f}">Download ${f}</button>`).join(""):""}</div>
+    <p class="section-f">Students don't see this on their page. Download the breakdown to send it to the class.</p>`;
+}
+/* Add an expense, or edit one (ex) */
+function sheetExpense({ex=null, date=""}){
+  const c=D.contrib, id=ex?ex.id:"E"+payId().slice(1);
+  P.openSheet({
+    title:ex?"Edit Expense":"Add Expense",
+    left:`<button class="btn btn-plain" data-close type="button">Cancel</button>`,
+    body:`
+      <form id="fx" class="stack" novalidate>
+        <div class="field"><label for="xWhat">What was it for?</label><input id="xWhat" class="input" autocomplete="off" maxlength="100" placeholder="e.g. Delivery of hampers" value="${esc(ex?ex.what:"")}"></div>
+        <div class="two">
+          <div class="field"><label for="xAmt">Amount spent (GHS)</label><input id="xAmt" class="input" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0.00" value="${ex?ex.amount.toFixed(2):""}"></div>
+          <div class="field"><label for="xDate">Date</label><input id="xDate" class="input" type="date" max="${P.today()}" value="${esc(ex?ex.date:date||P.today())}"></div>
+        </div>
+        ${sheetErr}
+        <button class="btn btn-filled" id="send" type="submit">${ex?"Save Changes":"Save"}</button>
+        ${ex?`<button class="btn btn-danger" id="xDel" type="button">Delete</button>`:`<button class="btn btn-tinted" id="xMore" type="button">Save and Add Another</button>`}
+      </form>`,
+    onMount(sc){
+      $("#xWhat").focus({preventScroll:true});
+      const save=async (btn,more)=>{
+        const what=$("#xWhat").value.trim(), amount=$("#xAmt").value.replace(/[,\s]/g,""), date=$("#xDate").value;
+        if(!what) return sheetFail(P.MSG.expense_required);
+        if(!/^\d{1,7}(\.\d{1,2})?$/.test(amount)||!+amount) return sheetFail(P.MSG.expense_amount_invalid);
+        if(!date||date>P.today()) return sheetFail(P.MSG.expense_date_invalid);
+        const all=[...sc.querySelectorAll("#fx .btn")]; all.forEach(b=>b.disabled=true); P.busy(btn,true,"Saving");
+        try{
+          const r=await api({action:"saveExpense", id, isNew:!ex, levyId:c.levyId, what, amount, date});
+          P.closeSheet(true); refreshContrib(r); P.toast(ex?"Expense updated":`${ghs(+amount)} expense added`);
+          if(more) sheetExpense({date});
+        }catch(err){ if(!document.body.contains(btn)) return; sheetFail(P.errText(err)); P.busy(btn,false); all.forEach(b=>b.disabled=false); }
+      };
+      $("#fx").addEventListener("input",()=>{ $("#serr").hidden=true; });
+      $("#fx").addEventListener("submit",e=>{ e.preventDefault(); if(!$("#send").disabled) save($("#send")); });
+      if($("#xMore")) $("#xMore").onclick=e=>save(e.currentTarget,true);
+      if($("#xDel")) $("#xDel").onclick=async e=>{
+        const b=e.currentTarget;
+        if(b.dataset.armed!=="1"){ b.dataset.armed="1"; b.textContent="Tap Again to Delete"; return; }
+        P.busy(b,true,"Deleting");
+        try{ const r=await api({action:"deleteExpense", id}); P.closeSheet(true); refreshContrib(r); P.toast("Expense deleted"); }
+        catch(err){ if(!document.body.contains(b)) return; sheetFail(P.errText(err)); P.busy(b,false); }
+      };
+    }
+  });
+}
 
 /* Pick which list to print or share: paid, not paid, or the full statement */
 function sheetPrint(){
@@ -666,12 +738,13 @@ function sheetPrint(){
       <div class="group">
         ${opt("paid","Paid only",paid?`${n(paid)} who sent money, with the amount`:"No one has paid yet",paid?["PDF","JPG"]:[])}
         ${opt("owing","Not paid only",owing?`${n(owing)}${part?`, including ${part} who paid part, with balances`:""}`:"Everyone has paid",owing?["PDF","JPG"]:[])}
+        ${c.expenses&&c.expenses.length?opt("expenses","Expenses",`${ghs(c.spent)} spent, and the money left`,["PDF","JPG"]):""}
         ${opt("all","Full statement","Everyone, with totals and transactions",["PDF"])}
       </div>
       <p class="section-f">PDF is best for printing. JPG is a picture you can send on WhatsApp.</p>`,
     onMount(sc){
       sc.querySelectorAll("[data-p]").forEach(b=>b.onclick=async ()=>{
-        const k=b.dataset.p, as=b.dataset.as, o={c, owing:k==="owing", me:who(D.me||EMAIL)};
+        const k=b.dataset.p, as=b.dataset.as, o={c, kind:k, me:who(D.me||EMAIL)};
         sc.querySelectorAll("[data-p]").forEach(x=>x.disabled=true);
         try{ await (k==="all"?RegisterPDF.contributions(o):as==="JPG"?RegisterPDF.contributionImage(o):RegisterPDF.contributionList(o)); P.toast(`${as} downloaded`); }
         catch(e){ P.toast(`Couldn't create the ${as}.`); }
@@ -833,7 +906,7 @@ function sheetLevy(){
         if(!title) return sheetFail(P.MSG.levy_title_required);
         if(!num("#lTarget")) return sheetFail(P.MSG.target_invalid);
         if(rounded&&!num("#lShare")) return sheetFail(P.MSG.share_invalid);
-        if(fresh&&!armed){ armed=true; return sheetFail(`Everyone will start at GHS 0.00 for ${title}. The ${c.title} payments stay in the Google Sheet but leave this page, so download the statement first. Tap Start New Levy again to go ahead.`); }
+        if(fresh&&!armed){ armed=true; return sheetFail(`Everyone will start at GHS 0.00 for ${title}. The ${c.title} payments and expenses stay in the Google Sheet but leave this page, so download the statement first. Tap Start New Levy again to go ahead.`); }
         const btn=$("#send"); P.busy(btn,true,"Saving");
         try{
           const r=await api({action:"setLevy", levyId:c.levyId, title, target:num("#lTarget"), rounded:rounded?num("#lShare"):"", payNet:$("#lPayNet").value.trim(), payTo:$("#lPayTo").value.trim(), payId:$("#lPayId").value.trim(), payPhone:$("#lPayPhone").value.trim(), startNew:fresh});
