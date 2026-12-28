@@ -203,9 +203,18 @@
 
   /* One list on its own: everyone who has sent money, or (owing) those who still have something to pay.
      The paid list never mentions the share or a balance, so part payments aren't singled out.
-     Like the statement, no index numbers. The PDF and the JPG below are both drawn from this. */
-  function listData(c, owing){
-    const C=window.Contributions, {ghs}=C, amt=n=>ghs(n).slice(4);
+     Like the statement, no index numbers. The PDF and the JPG below are both drawn from this.
+     right: columns lined up on the right · pdf / jpg: column widths, 0 for the one that takes the rest */
+  function listData(c, kind){
+    const C=window.Contributions, {ghs}=C, amt=n=>ghs(n).slice(4), owing=kind==="owing";
+    if(kind==="expenses") return {
+      title:`${c.title} · Expenses`,
+      pairs:[["Expenses listed",c.expenses.length],["As at",`${C.day(c.updated)}, ${c.updated.slice(11,16)}`]],
+      head:["No.","Spent on","Date","Amount (GHS)"], right:[0,3], pdf:[11,0,30,34], jpg:[70,0,200,210],
+      body:c.expenses.map((x,i)=>[i+1,x.what,C.day(x.date),amt(x.amount)]),
+      foot:[["","Total expenses","",amt(c.spent)],["","Money collected","",amt(c.collected)],["",c.cashLeft<0?"Overspent by":"Money left after expenses","",amt(Math.abs(c.cashLeft))]],
+      file:C.fileName(c).replace("-Contributions-","-Expenses-")
+    };
     const rows=owing?C.owingRows(c):C.paidRows(c), part=C.count(c,"Partial"), sum=k=>amt(C.total(rows,k));
     return {
       title:`${c.title} · ${owing?"Not Yet Paid":"Paid"}`,
@@ -216,20 +225,20 @@
       ],
       head:owing?["No.","Student","Paid so far (GHS)","Balance (GHS)","Status"]:["No.","Student","Paid (GHS)","Last payment"],
       body:rows.map((r,i)=>owing?[i+1,r.name,amt(r.paid),amt(r.balance),r.status]:[i+1,r.name,amt(r.paid),C.day(r.lastDate)]),
-      foot:owing?["","Total",sum("paid"),sum("balance"),""]:["","Total",sum("paid"),""],
+      foot:[owing?["","Total",sum("paid"),sum("balance"),""]:["","Total",sum("paid"),""]],
+      right:owing?[0,2,3]:[0,2], pdf:owing?[11,0,32,32,22]:[11,0,32,32], jpg:owing?[70,0,210,190,130]:[70,0,210,200],
       file:C.fileName(c).replace("-Contributions-",owing?"-Not-Paid-":"-Paid-")
     };
   }
   const statusTone = s => s==="Partial"?COLOR.Excused:COLOR.Absent;
-  async function contributionList({c, owing, me}){
-    const L=await logo(), T=listData(c,owing);
+  async function contributionList({c, kind, me}){
+    const L=await logo(), T=listData(c,kind);
     const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
     const y=details(doc,letterhead(doc,L,T.title),T.pairs);
-    const money={cellWidth:32,halign:"right"};
-    doc.autoTable({...tableStyle, startY:y+2, head:[T.head], body:T.body, foot:[T.foot], showFoot:"lastPage",
+    doc.autoTable({...tableStyle, startY:y+2, head:[T.head], body:T.body, foot:T.foot, showFoot:"lastPage",
       footStyles:{fillColor:[235,240,248],textColor:INK,fontStyle:"bold"},
-      columnStyles:{0:{cellWidth:11,halign:"right"},2:money,3:owing?money:{cellWidth:32},4:{cellWidth:22,fontStyle:"bold"}},
-      didParseCell:d=>{ if(d.section!=="body"&&(d.column.index===2||owing&&d.column.index===3)) d.cell.styles.halign="right";
+      columnStyles:Object.fromEntries(T.pdf.map((w,i)=>[i,{cellWidth:w||"auto",fontStyle:i===4?"bold":"normal"}])),
+      didParseCell:d=>{ if(T.right.includes(d.column.index)) d.cell.styles.halign="right";
         if(d.section==="body"&&d.column.index===4) d.cell.styles.textColor=statusTone(d.cell.raw); }
     });
     footers(doc, me);
@@ -237,10 +246,10 @@
   }
 
   /* The same list as one picture, however long, so it can go straight into a WhatsApp chat */
-  async function contributionImage({c, owing, me}){
-    const L=await logo(), T=listData(c,owing);
+  async function contributionImage({c, kind, me}){
+    const L=await logo(), T=listData(c,kind);
     const W=1240, M=56, ROW=46, rgb=a=>`rgb(${a.join(",")})`;
-    const pairRows=Math.ceil(T.pairs.length/2), top=258+pairRows*36+20, H=top+ROW*(T.body.length+2)+70;
+    const pairRows=Math.ceil(T.pairs.length/2), top=258+pairRows*36+20, H=top+ROW*(T.body.length+1+T.foot.length)+70;
     const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
     const g=cv.getContext("2d");
     // maxWidth squeezes a very long name instead of letting it run into the next column
@@ -255,9 +264,9 @@
     text(T.title,M,224,{size:36,bold:true,max:W-2*M});
     T.pairs.forEach(([k,v],i)=>{ const x=i%2?W/2+10:M, y=272+Math.floor(i/2)*36; text(k.toUpperCase(),x,y,{size:17,bold:true,color:GREY}); text(v,x+190,y,{size:22}); });
     // left edge and width of each column
-    const inner=W-2*M, widths=owing?[70,0,210,190,130]:[70,0,210,200];
+    const inner=W-2*M, widths=T.jpg.slice();
     widths[1]=inner-widths.reduce((a,b)=>a+b,0);
-    const right=i=>i===0||i===2||(owing&&i===3);
+    const right=i=>T.right.includes(i);
     const line=(cells,y,opt)=>{ let x=M; cells.forEach((t,i)=>{ const o=opt(i); text(t,right(i)?x+widths[i]-14:x+14,y+31,{...o,align:right(i)?"right":"left",max:widths[i]-24}); x+=widths[i]; }); };
     let y=top;
     box(M,y,inner,ROW,BLUE); line(T.head,y,()=>({size:20,bold:true,color:"#fff"})); y+=ROW;
@@ -265,7 +274,7 @@
       if(n%2) box(M,y,inner,ROW,[247,247,250]);
       line(r,y,i=>({bold:i===4,color:i===4?statusTone(r[4]):INK})); y+=ROW; box(M,y-1,inner,1,LINE);
     });
-    box(M,y,inner,ROW,[235,240,248]); line(T.foot,y,()=>({bold:true})); y+=ROW;
+    T.foot.forEach(r=>{ box(M,y,inner,ROW,[235,240,248]); line(r,y,()=>({bold:true})); y+=ROW; });
     text(`Generated${me?` by ${me}`:""} · GCTU MPhil/MSc IT Class Portal`,M,y+40,{size:17,color:GREY});
     const blob=await new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error("no image")),"image/jpeg",.92));
     const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`${T.file}.jpg`;

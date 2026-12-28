@@ -13,10 +13,11 @@
  *  Never write passwords in this file – it is public on GitHub.
  *
  * Sheet tabs (created automatically if missing):
- *  Master List · Log · Sessions · Attendance · Register · Feedback · Thesis · PINs · Supervisors · Chapters · Levies · Payments
+ *  Master List · Log · Sessions · Attendance · Register · Feedback · Thesis · PINs · Supervisors · Chapters · Levies · Payments · Expenses
  *  (Supervisors: one row per student – Index No., Name, Supervisor, Co-Supervisor – filled in by the class reps)
  *  (Chapters: one row per student – Index No., Name, Course, Textbook, Chapter No., Topic – textbook chapter to present)
  *  (Levies: one row per collection, the last row is the current one · Payments: one row per payment; deleted ones stay, marked Deleted)
+ *  (Expenses: one row per thing the money was spent on; deleted ones stay, marked Deleted)
  *
  * Student PINs are stored only as salted SHA-256 hashes – nobody (admins included) can read a PIN.
  * Admins can reset a PIN from the Students tab; the student then creates a new one.
@@ -45,7 +46,7 @@ const T = {
   MASTER: 'Master List', LOG: 'Log', SESSIONS: 'Sessions',
   ATT: 'Attendance', REGISTER: 'Register', FEEDBACK: 'Feedback',
   THESIS: 'Thesis', PINS: 'PINs', SUPERVISORS: 'Supervisors', CHAPTERS: 'Chapters',
-  LEVIES: 'Levies', PAYMENTS: 'Payments'
+  LEVIES: 'Levies', PAYMENTS: 'Payments', EXPENSES: 'Expenses'
 };
 const HEAD = {
   'Master List': ['No.', 'Name', 'Index No.', 'Status', 'Verified On', 'Correct Name', 'Correct Index No.', 'Note', 'School Email', 'Personal Email'],
@@ -59,7 +60,8 @@ const HEAD = {
   'Chapters': ['Index No.', 'Name', 'Course', 'Textbook', 'Chapter No.', 'Topic'],
   'Levies': ['Levy ID', 'Title', 'Target (GHS)', 'Rounded Share (GHS)', 'Created', 'Updated', 'Updated By', 'Pay To', 'Merchant ID', 'Mobile Number', 'Network'],
   'Payments': ['Payment ID', 'Levy ID', 'Index No.', 'Name', 'Amount (GHS)', 'Date Paid', 'Method', 'Reference', 'Notes',
-    'Recorded By', 'Recorded On', 'Edited By', 'Edited On', 'Status', 'Deleted By', 'Deleted On', 'Paid Via']
+    'Recorded By', 'Recorded On', 'Edited By', 'Edited On', 'Status', 'Deleted By', 'Deleted On', 'Paid Via'],
+  'Expenses': ['Expense ID', 'Levy ID', 'Date', 'Spent On', 'Amount (GHS)', 'Recorded By', 'Recorded On', 'Edited By', 'Edited On', 'Status', 'Deleted By', 'Deleted On']
 };
 const PAY_METHODS = ['MTN MoMo', 'Telecel Cash', 'Cash', 'Bank Transfer'];
 const PAY_VIA = ['Merchant ID', 'Mobile number']; // asked for mobile money only
@@ -102,7 +104,9 @@ function route_(d) {
     setDeadline: who => setDeadline_(d.deadline, who),
     setLevy: who => setLevy_(d, who),
     savePayment: who => savePayment_(d, who),
-    deletePayment: who => deletePayment_(d.id, who)
+    deletePayment: who => deletePayment_(d.id, who),
+    saveExpense: who => saveExpense_(d, who),
+    deleteExpense: who => deleteExpense_(d.id, who)
   };
   if (admin[a]) {
     const who = adminEmail_(d.email, d.key);
@@ -423,10 +427,14 @@ function contrib_() {
     }
   };
 }
-/* Admin view: everything, including notes and deleted entries */
+/* Admin view: everything, including notes, deleted entries and expenses */
 function contribData_() {
   const c = contrib_();
+  const expenses = readExpenses_(c.head.levyId).filter(x => !x.deleted);
+  const spent = expenses.reduce((t, x) => t + x.p, 0);
   return Object.assign({}, c.head, {
+    expenses: expenses.map(x => ({ id: x.id, date: x.date, what: x.what, amount: x.p / 100, by: x.by, on: x.on })),
+    spent: spent / 100, cashLeft: (Math.round(c.head.collected * 100) - spent) / 100, // below zero = overspent
     rows: c.rows, methods: PAY_METHODS, vias: PAY_VIA, noVia: NO_VIA,
     payments: c.all.map(x => ({
       id: x.id, idx: x.idx, name: x.name, amount: x.p / 100, date: x.date, method: x.method, via: x.via, ref: x.ref, notes: x.notes, by: x.by, on: x.on,
@@ -498,6 +506,54 @@ function deletePayment_(id, who) {
   const now = now_();
   sh.getRange(findRowBy_(sh, 1, id), 14, 1, 3).setValues([['Deleted', who || '', now]]);
   log_(now, 'Payment deleted', old.idx, old.name, ghs_(old.p) + ' · ' + old.date + ' · ' + old.method + (old.ref ? ' · ' + old.ref : '') + ' · by ' + (who || '?'));
+  return { ok: true, contrib: contribData_() };
+}
+
+/* What the money collected was spent on. Only admins get these; the class sees them when an admin shares the breakdown. */
+function readExpenses_(levyId) {
+  const sh = tab_(T.EXPENSES);
+  const l = sh.getLastRow();
+  if (l < 2) return [];
+  return sh.getRange(2, 1, l - 1, 12).getDisplayValues().map((r, i) => ({
+    id: String(r[0]).trim(), levy: String(r[1]).trim(), date: r[2], what: text_(r[3]), p: pesewas_(r[4]), by: r[5], on: r[6],
+    deleted: r[9] === 'Deleted', n: i
+  })).filter(x => x.id && x.levy === levyId)
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.n - b.n); // oldest first, as in a written list
+}
+function saveExpense_(d, who) {
+  const id = String(d.id || '');
+  if (!/^E[A-Za-z0-9-]{8,40}$/.test(id)) return { ok: false, error: 'bad_request' };
+  const levy = levy_();
+  if (String(d.levyId || '') !== levy.id) return { ok: false, error: 'levy_changed' };
+  const old = readExpenses_(levy.id).filter(x => x.id === id)[0];
+  if (d.isNew === true && old) return { ok: true, contrib: contribData_() }; // a retried save, as in savePayment_
+  if (d.isNew !== true && (!old || old.deleted)) return { ok: false, error: 'not_found' };
+  const what = safe_(d.what, 100);
+  if (!what) return { ok: false, error: 'expense_required' };
+  const p = money_(d.amount);
+  if (!p) return { ok: false, error: 'expense_amount_invalid' };
+  const date = String(d.date || '');
+  if (!realDate_(date) || date > now_().slice(0, 10)) return { ok: false, error: 'expense_date_invalid' };
+
+  const sh = tab_(T.EXPENSES);
+  const now = now_();
+  const row = old ? findRowBy_(sh, 1, id) : sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 12)
+    .setNumberFormats([['@', '@', '@', '@', '0.00', '@', '@', '@', '@', '@', '@', '@']])
+    .setValues([[id, levy.id, date, what, p / 100, old ? old.by : (who || ''), old ? old.on : now, old ? (who || '') : '', old ? now : '', 'Active', '', '']]);
+  const say = x => x.what + ' · ' + ghs_(x.p) + ' · ' + x.date;
+  log_(now, old ? 'Expense edited' : 'Expense recorded', '', '',
+    (old ? say(old) + ' → ' : '') + say({ what: text_(what), p: p, date: date }) + ' · by ' + (who || '?'));
+  return { ok: true, contrib: contribData_() };
+}
+function deleteExpense_(id, who) {
+  id = String(id || '');
+  const old = readExpenses_(levy_().id).filter(x => x.id === id && !x.deleted)[0];
+  if (!old) return { ok: false, error: 'not_found' };
+  const sh = tab_(T.EXPENSES);
+  const now = now_();
+  sh.getRange(findRowBy_(sh, 1, id), 10, 1, 3).setValues([['Deleted', who || '', now]]);
+  log_(now, 'Expense deleted', '', '', old.what + ' · ' + ghs_(old.p) + ' · ' + old.date + ' · by ' + (who || '?'));
   return { ok: true, contrib: contribData_() };
 }
 
